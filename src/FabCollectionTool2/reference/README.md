@@ -16,7 +16,7 @@ dürfen länger als 100 Zeichen sein; die Zeilenlängen-Regel gilt für handgesc
 | `vocab.js` | Wertelisten und Code-Tabellen | von Hand gepflegt |
 
 **Aktueller Stand:** the-fab-cube/flesh-and-blood-cards, Branch `develop`, Commit
-`b12186694cf58738f03c525fa3f1f814df61d21e` vom 16.10.2026; erzeugt am 28.10.2026.
+`cd479c9876a97bed142e4963ce7f84e747f3c976` vom 30.11.2026; erzeugt am 11.12.2026.
 
 Die Anwendung lädt `set.csv`, `set-printing.csv`, `card.csv` und `card-printing.csv` beim Start
 zusätzlich online (aus dem in der App gewählten Branch, Standard `develop`) und verwendet sie, wenn das gelingt. Die mitgelieferten Dateien sind der Rückfall ohne Internet.

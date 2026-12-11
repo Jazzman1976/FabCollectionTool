@@ -2,7 +2,7 @@
 FCT.DATA.info = {
     "source": "the-fab-cube/flesh-and-blood-cards",
     "branch": "develop",
-    "commit": "b12186694cf58738f03c525fa3f1f814df61d21e",
-    "commitDate": "2026-10-16",
-    "built": "2026-10-28"
+    "commit": "cd479c9876a97bed142e4963ce7f84e747f3c976",
+    "commitDate": "2026-11-30",
+    "built": "2026-12-11"
 };
