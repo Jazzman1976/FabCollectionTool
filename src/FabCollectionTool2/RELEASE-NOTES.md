@@ -6,6 +6,26 @@ die nie genutzt wurde). Eine neue Version entsteht als Branch `release/<Version>
 (z. B. 2.4.0 → 2.4.1). Nach dem Test wird der Branch nach `main` gemergt (Veröffentlichung als
 GitHub Page, Tag) und danach zurück nach `develop`.
 
+## 2.10.2 – 11.12.2026
+
+### Geändert
+- **Reiter Meldungen und Protokoll zählen nur Neues** (#109): Neue Meldungen holen den Reiter
+  nicht mehr nach vorn und klappen den Bereich nicht mehr auf. Stattdessen zählt eine Zahl am
+  Reiter die Einträge, die du noch nicht gesehen hast. Sie steht wieder auf null, sobald du
+  den Reiter ansiehst. Ist ein Fehler darunter, ist die Zahl rot und hat ein Ausrufezeichen
+  („! 3“). Meldungen, die sagen, dass etwas gescheitert ist, gelten als Fehler.
+- Beim Protokoll zählt die Zahl nur Änderungen, während es nicht zu sehen ist. Dahinter steht
+  wie bisher „· n offen“ für Einträge, die noch nicht in der Protokolldatei stehen. Die Zahl
+  gilt für die laufende Sitzung; was beim Öffnen geladen wird, gilt als gesehen.
+
+### Stammdaten
+- the-fab-cube `develop` auf `cd479c9` vom 30.11.2026 (#112):
+  - **Armory Deck – Dr. Mortimer** (AMO) mit 27 Drucken.
+  - Promo **Savor Bloodshed** LGS459 (Cold Foil, Alternate Art, Extended Art).
+  - Korrigierte Typzeile bei *Comet Collision*.
+- Fabrary-Zuordnung: LGS459 mit Fabrarys Treatment.
+- Cardmarket-Zuordnung unverändert (Stand 28.10.2026); AMO hat deshalb noch keine Preise.
+
 ## 2.10.1 – 28.10.2026
 
 ### Geändert

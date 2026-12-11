@@ -481,7 +481,8 @@ FCT.app = (function () {
     }
 
     /*
-     * Messages: every report is shown in the message area, newest first.
+     * Messages: every report is shown in the message area, newest first. A report never brings
+     * its pane to the front (issue #109); the tab counts the reports not seen yet instead.
      */
     function renderReport(report) {
         var levels = { error: 'Fehler', warn: 'Hinweis', info: 'Info' };
@@ -509,15 +510,70 @@ FCT.app = (function () {
     }
 
     function showReport(report) {
-        var box = $('messages-list');
-        box.insertBefore(renderReport(report), box.firstChild);
-        showPane('messages');
+        addMessage(renderReport(report), report.count('error') > 0);
     }
 
-    function showMessage(title, text) {
+    // A single message. level 'error' marks it as an error (something failed), which turns
+    // the count on the tab red.
+    function showMessage(title, text, level) {
         var report = FCT.createReport(title);
         report.summary.push(text);
-        showReport(report);
+        addMessage(renderReport(report), level === 'error' || report.count('error') > 0);
+    }
+
+    /*
+     * Entries not seen yet (issue #109), for this session only: reports in the messages pane
+     * and changes in the change log. error: one of the unseen reports is an error.
+     */
+    var unseen = { messages: 0, log: 0, error: false };
+
+    // A pane is visible when its tab is active and the message area is expanded.
+    function paneVisible(name) {
+        return !$('messages').classList.contains('collapsed') &&
+            $(name === 'log' ? 'tab-log' : 'tab-messages').classList.contains('active');
+    }
+
+    // Puts a message on top of the messages pane and counts it while the pane is not visible.
+    function addMessage(element, error) {
+        var box = $('messages-list');
+        box.insertBefore(element, box.firstChild);
+        if (paneVisible('messages')) return;
+        unseen.messages++;
+        if (error) unseen.error = true;
+        updateTabs();
+    }
+
+    // Everything in a visible pane counts as seen.
+    function markSeen() {
+        if (paneVisible('messages')) {
+            unseen.messages = 0;
+            unseen.error = false;
+        }
+        if (paneVisible('log')) unseen.log = 0;
+        updateTabs();
+    }
+
+    // Captions of the two tabs: name, a badge with the unseen entries, for the log the entries
+    // not written to the log file yet.
+    function updateTabs() {
+        var count = unseen.messages;
+        tabCaption($('tab-messages'), 'Meldungen', count, unseen.error, count +
+            (count === 1 ? ' neue Meldung' : ' neue Meldungen') +
+            (unseen.error ? ', davon Fehler' : ''), '');
+        var open = changelog.pending().length;
+        tabCaption($('tab-log'), 'Protokoll', unseen.log, false, unseen.log +
+            (unseen.log === 1 ? ' neuer Eintrag' : ' neue Einträge'),
+            open ? ' · ' + open + ' offen' : '');
+    }
+
+    // An error badge shows "!" as well, so that it does not rely on its colour alone.
+    function tabCaption(tab, name, count, error, title, rest) {
+        tab.textContent = name;
+        if (count) {
+            tab.appendChild(el('span', { className: 'tab-count' + (error ? ' error' : ''),
+                text: (error ? '! ' : '') + count, title: title }));
+        }
+        if (rest) tab.appendChild(document.createTextNode(rest));
     }
 
     // Shows one of the two panes (messages or change log) and expands the area.
@@ -535,6 +591,7 @@ FCT.app = (function () {
         $('messages').classList.toggle('collapsed', collapsed);
         var side = !document.body.classList.contains('msg-bottom');
         $('messages-toggle').textContent = collapsed ? (side ? '›' : '▴') : (side ? '‹' : '▾');
+        markSeen();
         if (grid) grid.refresh();
     }
 
@@ -557,10 +614,8 @@ FCT.app = (function () {
 
     function renderLog() {
         updateSaveStatus();
+        updateTabs();
         var entries = changelog.entries();
-        var open = changelog.pending().length;
-        $('tab-log').textContent = 'Protokoll (' + entries.length +
-            (open ? ' · ' + open + ' offen' : '') + ')';
         var box = $('log-list');
         if (box.hidden) return;
         box.textContent = '';
@@ -741,7 +796,8 @@ FCT.app = (function () {
         return function () {
             Promise.resolve().then(action).catch(function (error) {
                 FCT.log.error('app', 'Fehler bei einer Aktion', error);
-                showMessage('Fehler', error && error.message ? error.message : String(error));
+                showMessage('Fehler', error && error.message ? error.message : String(error),
+                    'error');
             });
         };
     }
@@ -1305,7 +1361,7 @@ FCT.app = (function () {
                 FCT.log.warn('config', 'Konfigurationsdatei nicht lesbar', error);
                 showMessage('Konfiguration', configName() + ' ließ sich nicht lesen (' +
                     (error && error.message) + '). Die Auswahl der angezeigten Sets und die ' +
-                    'eigene Fabrary-Zuordnung fehlen deshalb.');
+                    'eigene Fabrary-Zuordnung fehlen deshalb.', 'error');
             });
         }
         if (last && last.config) { applyConfig(last.config); rebuild(); }
@@ -1515,7 +1571,7 @@ FCT.app = (function () {
                 showMessage('Datei', 'Der Browser hat den Zugriff auf ' + (viaFolder
                     ? 'den Arbeitsordner ' + state.folder.name : state.file.name) +
                     ' nicht erlaubt. Strg+S speichert wie bisher; „Automatisch speichern“ in ' +
-                    'der Statuszeile fragt erneut.');
+                    'der Statuszeile fragt erneut.', 'error');
                 return null;
             }
             return (viaFolder ? deriveFileHandle() : Promise.resolve()).then(function () {
@@ -1610,7 +1666,7 @@ FCT.app = (function () {
             FCT.log.warn('file', 'Datei nicht lesbar', error);
             showMessage('Datei', last.name + ' ließ sich nicht lesen (' + error.message +
                 '). Wurde die Datei verschoben? Die Kopie bleibt angezeigt; bitte über ' +
-                '„Öffnen“ laden oder speichern.');
+                '„Öffnen“ laden oder speichern.', 'error');
         });
     }
 
@@ -1699,7 +1755,7 @@ FCT.app = (function () {
             if (!granted) {
                 showMessage('Automatisches Speichern', 'Der Browser hat die Erlaubnis nicht ' +
                     'erteilt. Strg+S speichert wie bisher; „Automatisch speichern“ in der ' +
-                    'Statuszeile fragt erneut.');
+                    'Statuszeile fragt erneut.', 'error');
             }
             updateStatus();
         });
@@ -1895,15 +1951,13 @@ FCT.app = (function () {
                     if (result) showMessage('Backup erstellt', result.name);
                 });
             }) });
-        var box = $('messages-list');
-        box.insertBefore(el('div', { className: 'report' }, [
+        addMessage(el('div', { className: 'report' }, [
             el('h3', { text: 'Automatisch gespeichert – ' +
                 new Date().toLocaleTimeString('de-DE') }),
             el('p', { text: name + ' wird ab jetzt nach jeder Änderung gespeichert. Der Stand ' +
                 'beim Öffnen lässt sich vorher noch als Backup sichern:' }),
             button
-        ]), box.firstChild);
-        showPane('messages');
+        ]), false);
     }
 
     /*
@@ -1961,7 +2015,7 @@ FCT.app = (function () {
             if (!result) {
                 showMessage('Protokoll', 'Das Änderungsprotokoll wurde nicht gespeichert; ' +
                     'die Einträge bleiben erhalten und werden beim nächsten Speichern ' +
-                    'geschrieben.');
+                    'geschrieben.', 'error');
                 return;
             }
             state.logHandle = result.handle;
@@ -2377,7 +2431,7 @@ FCT.app = (function () {
                     variants: result.variants.length, unclear: result.unclear.length,
                     notInFabrary: result.notInFabrary.length, error: result.error });
                 if (result.error) {
-                    showMessage('Fabrary-Abgleich', result.error);
+                    showMessage('Fabrary-Abgleich', result.error, 'error');
                     return null;
                 }
                 return showFabraryFindings(result, file.name, own, shipped);
@@ -2909,7 +2963,8 @@ FCT.app = (function () {
             } catch (error) {
                 FCT.log.warn('prices', 'Preisdatei nicht lesbar', error);
                 showMessage('Cardmarket-Preise', prices.FILE_NAME + ' ließ sich nicht lesen (' +
-                    error.message + '). Neu laden über „Aktualisieren …“ (Gruppe Preise).');
+                    error.message + '). Neu laden über „Aktualisieren …“ (Gruppe Preise).',
+                    'error');
             }
         }
         if (hasFolder()) {
@@ -4314,7 +4369,7 @@ FCT.app = (function () {
             state.reference.error = error.message;
             referenceStatus();
             showMessage('Stammdaten', 'Online-Aktualisierung nicht möglich: ' + error.message +
-                '. Es werden weiter die bisherigen Stammdaten verwendet.');
+                '. Es werden weiter die bisherigen Stammdaten verwendet.', 'error');
             // A chosen branch that fails (e.g. deleted meanwhile) can be left at once.
             if (branch !== DEFAULT_BRANCH) {
                 FCT.notices.show('branch', 'error', 'Die Stammdaten aus dem Branch „' + branch +
@@ -4862,7 +4917,13 @@ FCT.app = (function () {
         $('messages-toggle').addEventListener('click', function () {
             setMessagesCollapsed(!$('messages').classList.contains('collapsed'));
         });
-        changelog.onChange(scheduleLog);
+        // New log entries count as unseen while the log is not visible; entries loaded from
+        // the log file (or a cleared log) count as seen.
+        changelog.onChange(function (entry) {
+            if (!entry) unseen.log = 0;
+            else if (!paneVisible('log')) unseen.log++;
+            scheduleLog();
+        });
         renderLog();
 
         // Keyboard shortcuts and protection against closing with unsaved changes.
