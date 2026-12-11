@@ -954,6 +954,22 @@ body.msg-left #messages.collapsed .tabs, body.msg-right #messages.collapsed .tab
     border-color: var(--line);
     background: var(--head);
 }
+/* Badge with the entries not seen yet (issue #109); red with "!" when an error is among them. */
+#messages .tab-count {
+    display: inline-block;
+    min-width: 1.4em;
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 0.85em;
+    line-height: 1.4;
+    text-align: center;
+}
+#messages .tab-count.error {
+    background: var(--error-line);
+}
 #messages .collapse {
     margin-left: auto;
 }

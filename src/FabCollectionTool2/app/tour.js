@@ -60,7 +60,7 @@ FCT.tour = (function () {
         { target: '#messages .tabs', title: 'Meldungen und Protokoll',
             text: 'Das Protokoll hält jede Änderung fest, auch über Tage: Du siehst, ob du ' +
                 'eine Zahl schon erhöht hast, springst zur Zeile oder machst eine Änderung ' +
-                'rückgängig.' },
+                'rückgängig. Eine Zahl am Reiter zeigt, was neu ist (rot mit „!“: ein Fehler).' },
         { target: '#group-help', title: 'Hilfe',
             text: '„Einrichtung“ startet den Assistenten für einen neuen Bestand, „Tutorial“ ' +
                 'diese Tour. Die Dokumentation erklärt alles bis ins Detail. „Diagnose“ lädt ' +
