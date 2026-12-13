@@ -674,7 +674,7 @@ FCT.app = (function () {
                 text: 'Zur Zeile', title: 'Die Zeile in der Tabelle zeigen',
                 onclick: function () { if (selectRow(row)) grid.focus(); } }));
         }
-        if (row && e.column && UNDOABLE.indexOf(e.action) >= 0) {
+        if (row && e.column && (UNDOABLE.indexOf(e.action) >= 0 || sales.isSale(e.action))) {
             buttons.push(el('button', { type: 'button', className: 'log-action',
                 text: '↶ Rückgängig', title: e.column + ' wieder auf „' + e.old + '“ setzen',
                 onclick: guarded(function () { undoEntry(e, row); }) }));
@@ -697,10 +697,13 @@ FCT.app = (function () {
         return rows.filter(function (row) { return row.Name === e.name; })[0] || rows[0] || null;
     }
 
-    // Undoes a changed cell, if it still has the value the entry set.
+    // Undoes a changed cell, if it still has the value the entry set. A row whose last copy
+    // was removed is a gap again with an empty quantity; empty and 0 are the same here.
     function undoEntry(e, row) {
         var current = row[e.column] == null ? '' : String(row[e.column]);
-        if (current !== e.new) {
+        var same = current === e.new || (model.QUANTITIES.indexOf(e.column) >= 0 &&
+            util.toInt(current) === util.toInt(e.new));
+        if (!same) {
             showMessage('Rückgängig nicht möglich', e.id + ' ' + e.column + ' wurde inzwischen ' +
                 'geändert (jetzt „' + current + '“). Bitte direkt in der Tabelle anpassen.');
             selectRow(row);
@@ -4239,6 +4242,237 @@ FCT.app = (function () {
     }
 
     /*
+     * "Verkauf austragen ..." (issue #116): takes the cards of a sale on Cardmarket out of the
+     * collection. First the copied page is pasted, then a preview shows every change before
+     * anything happens. The text stays in this dialog; it holds the address of the buyer.
+     */
+    var sales = FCT.cardmarketSale;
+
+    function takeOutSale() {
+        return askSaleText('');
+    }
+
+    // Step 1: the copied text. Goes on only with a sale number and at least one card.
+    function askSaleText(text) {
+        var input = el('textarea', { rows: '12', spellcheck: 'false',
+            'aria-label': 'Kopierter Text der Verkaufsseite' });
+        input.value = text;
+        var problem = el('p', { className: 'warn', role: 'alert' });
+        var sale = null;
+        var done = null;
+        function next() {
+            sale = sales.parse(input.value);
+            if (sale.number && (sale.items.length || sale.problems.length)) {
+                done('next');
+                return;
+            }
+            problem.textContent = !input.value.trim()
+                ? 'Bitte zuerst den kopierten Text einfügen.'
+                : !sale.number
+                    ? 'Die Bestellnummer fehlt. Bitte ab der Überschrift „Sale #…“ kopieren.'
+                    : 'Keine Karten gefunden. Bitte bis zur letzten Karte kopieren.';
+            input.focus();
+        }
+        return openDialog({
+            title: 'Verkauf austragen',
+            body: el('div', { className: 'sale-dialog' }, [
+                el('p', { text: 'Auf der Verkaufsseite bei Cardmarket von „Sale #…“ bis zur ' +
+                    'letzten Karte markieren, kopieren und hier einfügen:' }),
+                input,
+                problem,
+                el('p', { className: 'hint' }, ['Optional: ', el('a', { href: sales.SCRIPT_URL,
+                    target: '_blank', rel: 'noopener', text: 'Userscript zum Kopieren mit ' +
+                    'einem Klick' }), ' (liefert auch die Sprache der Karten).'])
+            ]),
+            hint: 'Der Text wird nicht gespeichert. Vor dem Austragen kommt eine Vorschau.',
+            wide: true,
+            buttons: [
+                { label: 'Abbrechen', value: 'cancel' },
+                { label: 'Weiter', primary: true, onClick: next }
+            ],
+            setup: function (finish) {
+                done = finish;
+                window.setTimeout(function () { input.focus(); }, 0);
+            }
+        }).then(function (value) {
+            return value === 'next' ? previewSale(sale, input.value) : null;
+        });
+    }
+
+    // Variant of a cell for the preview, e.g. "Unlimited, EN" or "EN, Extended Art".
+    function saleVariant(cell) {
+        return changelog.variant(cell.row) || '–';
+    }
+
+    // A cell as choice, e.g. "DE · RF · 2 im Bestand"; the back side and the rarity help if
+    // the variants are alike.
+    function saleChoice(cell) {
+        return [saleVariant(cell), cell.row['Backside Name'], cell.row.Rarity === 'Marvel' ?
+            'Marvel' : '', cell.column, cell.have + ' im Bestand'].filter(Boolean).join(' · ');
+    }
+
+    // Warning for a sale that the change log already knows, with day and cards.
+    function earlierSale(sale) {
+        var entries = sales.earlier(sale.number, changelog.entries());
+        if (!entries.length) return null;
+        var days = entries.map(function (e) { return dayLabel(e.time.slice(0, 10)); })
+            .filter(function (day, i, list) { return list.indexOf(day) === i; });
+        return el('div', { className: 'sale-earlier' }, [
+            el('p', { className: 'warn', text: 'Dieser Verkauf wurde schon ausgetragen (' +
+                days.join(', ') + '):' }),
+            el('ul', {}, entries.map(function (e) {
+                return el('li', { text: [e.id, e.name, e.variant].filter(Boolean).join(' · ') +
+                    ' · ' + e.column + ': ' + (e.old || '0') + ' → ' + (e.new || '0') });
+            }))
+        ]);
+    }
+
+    // Step 2: every card with its quantity before and after; unclear cards are chosen here.
+    function previewSale(sale, text) {
+        var lines = sale.items.map(function (item) {
+            var found = sales.match(item, state.collection.rows);
+            var line = { item: item, found: found, cell: null, open: false,
+                column: el('td'), quantity: el('td', { className: 'num' }),
+                note: el('div', { className: 'what' }) };
+            if (found.status === 'sure') line.cell = found.cells[0];
+            if (found.status === 'choice') {
+                line.open = true;
+                line.select = el('select', { 'aria-label': 'Zeile für ' + item.name }, [
+                    el('option', { value: '', text: 'bitte wählen …' })
+                ].concat(found.cells.map(function (cell, i) {
+                    return el('option', { value: String(i), text: saleChoice(cell) });
+                }), [el('option', { value: 'none', text: 'nicht austragen' })]));
+                line.select.addEventListener('change', function () {
+                    line.open = line.select.value === '';
+                    line.cell = found.cells[line.select.value] || null;
+                    update();
+                });
+            }
+            return line;
+        });
+        var known = earlierSale(sale);
+        var status = el('p', { className: 'sale-status', role: 'status' });
+
+        // Quantities, notes, the line below the table and the button follow every choice.
+        function update() {
+            var results = sales.plan(lines.map(function (line) {
+                return { amount: line.item.amount, cell: line.cell };
+            }));
+            lines.forEach(function (line, i) {
+                var result = results[i];
+                line.result = result;
+                line.column.textContent = line.cell ? line.cell.column : '';
+                line.quantity.textContent = result ? result.before + ' → ' + result.after : '–';
+                var note = line.found.status === 'missing'
+                    ? 'nicht im Bestand, wird ausgelassen'
+                    : line.open ? line.found.reason
+                        : result && result.missing
+                            ? 'nur ' + result.taken + ' von ' + line.item.amount + ' im Bestand'
+                            : line.found.hint;
+                line.note.textContent = note;
+                line.note.classList.toggle('warn', !!note);
+            });
+            var open = lines.filter(function (line) { return line.open; }).length;
+            var taken = results.reduce(function (sum, r) { return sum + (r ? r.taken : 0); }, 0);
+            status.textContent = taken + ' von ' + sale.count + ' Karten werden ausgetragen.' +
+                (open ? ' Noch zu wählen: ' + open + '.' : '');
+            var button = $('dialog-buttons').querySelector('button.primary');
+            if (button) button.disabled = open > 0 || taken === 0;
+        }
+
+        // One line per card; cards without a number stand at the end.
+        var head = el('tr', {}, ['Anzahl', 'Karte', 'Variante', 'Spalte', 'Bestand']
+            .map(function (label) {
+                var number = label === 'Anzahl' || label === 'Bestand';
+                return el('th', { text: label, className: number ? 'num' : null });
+            }));
+        function cardCell(item, note) {
+            var label = [item.name, item.pitch && '(' + item.pitch + ')',
+                item.label && '(' + item.label + ')'].filter(Boolean).join(' ');
+            return el('td', {}, [item.id ? el('strong', { text: item.id + ' ' }) : null, label,
+                item.language ? ' · ' + item.language : null, note]);
+        }
+        var table = el('table', { className: 'row-form' }, [el('thead', {}, [head]),
+            el('tbody', {}, lines.map(function (line) {
+                return el('tr', {}, [
+                    el('td', { className: 'num', text: String(line.item.amount) }),
+                    cardCell(line.item, line.note),
+                    el('td', {}, [line.select || (line.cell ? saleVariant(line.cell) : '–')]),
+                    line.column, line.quantity
+                ]);
+            }).concat(sale.problems.map(function (item) {
+                return el('tr', {}, [
+                    el('td', { className: 'num', text: String(item.amount) }),
+                    cardCell(item, el('div', { className: 'what warn',
+                        text: 'ohne Nummer, bitte von Hand austragen' })),
+                    el('td', { text: '–' }), el('td'), el('td', { className: 'num', text: '–' })
+                ]);
+            })))]);
+
+        return openDialog({
+            title: 'Verkauf #' + sale.number + ' austragen',
+            body: el('div', { className: 'sale-dialog' }, [
+                known,
+                sales.isComplete(sale) ? null : el('p', { className: 'warn',
+                    text: 'Cardmarket nennt ' + sale.stated + ' Karten, gelesen wurden ' +
+                    sale.count + '. Bitte prüfen, ob der Text vollständig ist.' }),
+                table,
+                status
+            ]),
+            hint: 'Jede Änderung steht danach im Protokoll als „' + sales.ACTION + sale.number +
+                '“ und lässt sich dort rückgängig machen.',
+            wide: true,
+            buttons: [
+                { label: 'Zurück', value: 'back', left: true },
+                { label: 'Abbrechen', value: 'cancel' },
+                { label: known ? 'Trotzdem austragen' : 'Austragen', value: 'accept',
+                    primary: true }
+            ],
+            setup: function () { update(); }
+        }).then(function (value) {
+            if (value === 'back') return askSaleText(text);
+            if (value === 'accept') applySale(sale, lines);
+            return null;
+        });
+    }
+
+    // Takes the cards out and reports what was done and what was left out.
+    function applySale(sale, lines) {
+        var report = FCT.createReport('Verkauf #' + sale.number);
+        var taken = 0;
+        lines.forEach(function (line) {
+            var card = line.item.id + ' ' + line.item.name;
+            var result = line.result;
+            if (result && result.taken) {
+                changeCell(line.cell.row, line.cell.column, String(result.after),
+                    sales.ACTION + sale.number);
+                taken += result.taken;
+            }
+            if (line.found.status === 'missing') {
+                report.add('warn', 'Nicht im Bestand', line.item.amount + '× ' + card);
+            } else if (!result) {
+                report.add('info', 'Nicht ausgetragen (so gewählt)',
+                    line.item.amount + '× ' + card);
+            } else if (result.missing) {
+                report.add('warn', 'Zu wenig im Bestand', card + ': ' + result.taken + ' von ' +
+                    line.item.amount + ' ausgetragen');
+            }
+        });
+        sale.problems.forEach(function (item) {
+            report.add('warn', 'Ohne Kartennummer, bitte von Hand austragen',
+                item.amount + '× ' + item.name);
+        });
+        report.summary.push(taken + ' von ' + sale.count + ' Karten ausgetragen.');
+        releaseEmptied();
+        // Only counts: the sale number and the cards belong to the change log.
+        FCT.log.info('sale', 'Verkauf ausgetragen', { lines: lines.length, cards: sale.count,
+            taken: taken });
+        setDirty(true);
+        rebuild();
+        showReport(report);
+    }
+
+    /*
      * Reference data: status, online update, and applying it to the collection
      */
     function referenceStatus() {
@@ -4836,6 +5070,7 @@ FCT.app = (function () {
         var actions = {
             'btn-new': newCollection, 'btn-open': open, 'btn-save': save,
             'btn-backup': backup, 'btn-add-sets': addSets, 'btn-remove-empty': removeEmptyRows,
+            'btn-sale': takeOutSale,
             'btn-import-ods': importOds,
             'btn-import-fabrary': importFabrary, 'btn-export-fabrary': exportFabrary,
             'btn-fabrary-map': fabraryMap,

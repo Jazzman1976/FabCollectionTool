@@ -844,6 +844,9 @@
             <li><strong>↶ Rückgängig</strong> setzt eine geänderte Zelle auf den alten Wert
                 zurück – nur, wenn sie noch den Wert aus dem Eintrag hat. Auch das wird
                 protokolliert.</li>
+            <li>Einträge eines <a href="#verkauf">ausgetragenen Cardmarket-Verkaufs</a> heißen
+                <strong>„Verkauf #…“</strong> mit der Bestellnummer. Wird ein Verkauf storniert,
+                holst du die Karten hier einzeln mit <em>Rückgängig</em> zurück.</li>
             <li>Das Protokoll behält die <strong>letzten 1.000 Änderungen</strong>, in der
                 Anwendung und in der Protokolldatei. Ältere fallen weg, damit die Datei nicht
                 immer weiter wächst.</li>
@@ -941,6 +944,42 @@
             schreibt der Export nur bei Karten, die es in mehreren Pitches gibt. Namen, die
             Cardmarket anders schreibt (z. B. „Twelve Petal Kasaya“), werden angepasst und im
             Bericht genannt. Die Auswahl außer den Sets merkt sich die Anwendung.</p>
+
+        <h3 id="verkauf">Cardmarket-Verkauf austragen</h3>
+        <p><em>Bestand → Verkauf austragen …</em> nimmt die Karten eines Verkaufs in einem
+            Schritt aus dem Bestand.</p>
+        <ol>
+            <li>Bei Cardmarket die Seite des Verkaufs öffnen (englische Oberfläche). Von der
+                Überschrift <strong>„Sale #…“</strong> bis zur letzten Karte markieren und
+                kopieren.</li>
+            <li>In der Anwendung <strong>Verkauf austragen …</strong> klicken, den Text
+                einfügen, <em>Weiter</em>.</li>
+            <li>Die <strong>Vorschau</strong> zeigt je Karte die Menge vorher und nachher. Passen
+                mehrere Zeilen deines Bestands, wählst du die richtige aus, z. B. die Sprache.
+                Auch <em>nicht austragen</em> ist möglich.</li>
+            <li><strong>Austragen</strong> ändert die Mengen. Vorher passiert nichts.</li>
+        </ol>
+        <ul>
+            <li><strong>Schon ausgetragen?</strong> Die Bestellnummer steht im
+                <a href="#protokoll">Protokoll</a>. Fügst du denselben Verkauf noch einmal ein,
+                warnt die Vorschau mit Tag und Karten; weiter geht es nur mit <em>Trotzdem
+                austragen</em>. Das gilt, solange die Einträge im Protokoll stehen (die letzten
+                1.000 Änderungen), auch nach <em>Rückgängig</em>.</li>
+            <li><strong>Zu wenig im Bestand:</strong> Es wird höchstens bis 0 ausgetragen. Karten,
+                die du nicht im Bestand hast, werden genannt und ausgelassen.</li>
+            <li><strong>Ohne Kartennummer:</strong> Nennt Cardmarket bei einer Karte keine Nummer,
+                steht sie in der Vorschau zum Austragen von Hand.</li>
+            <li><strong>Name und Adresse des Käufers</strong> stehen mit im kopierten Text. Die
+                Anwendung liest sie nicht aus und speichert den Text nicht.</li>
+        </ul>
+        <p><strong>Optional: mit einem Klick kopieren.</strong> Das Userscript
+            <a href="https://gist.github.com/Jazzman1976/ac5d60159deb757b82128cb986002c0d"
+                target="_blank" rel="noopener">Cardmarket copy order details</a> setzt auf die
+            Seite eines Verkaufs den Knopf <em>Für FabCollectionTool kopieren</em>. Es liefert
+            zusätzlich die Sprache jeder Karte, die beim Kopieren von Hand fehlt; die Auswahl
+            nach Sprache entfällt dann. Es braucht eine Browser-Erweiterung für Userscripts, z. B.
+            Tampermonkey: Erweiterung installieren, im Gist auf <em>Raw</em> klicken und die
+            Installation bestätigen. Ohne das Skript fehlt keine Funktion.</p>
 
         <h3 id="preise">Cardmarket-Preise und Wert</h3>
         <p>Die Spalte <strong>Wert</strong> schätzt, was deine Karten wert sind: je Foiling
