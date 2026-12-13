@@ -1,6 +1,6 @@
 /*
  * reference-update.js - refreshes the reference data online at start-up, from the branch of
- * the data set the user chose (default "develop").
+ * the data set the user chose (default: the branch of the shipped data).
  *
  * The app starts immediately with the shipped reference data. In parallel, the current
  * source files are loaded from GitHub (raw.githubusercontent.com allows this even for pages
@@ -13,7 +13,11 @@ FCT.referenceUpdate = (function () {
     // Loads one URL as text, aborting after the timeout.
     function fetchText(url, signal) {
         return fetch(url, { cache: 'no-store', signal: signal }).then(function (response) {
-            if (!response.ok) throw new Error(url + ': HTTP ' + response.status);
+            if (!response.ok) {
+                var error = new Error(url + ': HTTP ' + response.status);
+                error.status = response.status;
+                throw error;
+            }
             return response.text();
         });
     }
@@ -46,13 +50,44 @@ FCT.referenceUpdate = (function () {
         });
     }
 
-    // Main entry. Resolves with { data, info } or rejects with an error explaining why not.
+    /*
+     * Branch to load from the remembered choice. chosen: the branch the user picked, or ''.
+     * chosenDefault: the default branch at that time ('' = a version before 2.11.0, when it
+     * was always "develop"). Who picked the default keeps the default, also when a new version
+     * ships the data of another branch.
+     */
+    function branchFor(chosen, chosenDefault) {
+        var transform = FCT.referenceTransform;
+        if (!chosen || chosen === (chosenDefault || transform.BASE_BRANCH)) {
+            return transform.defaultBranch();
+        }
+        return chosen;
+    }
+
+    /*
+     * Main entry. Resolves with { data, info } or rejects with an error explaining why not.
+     * The default branch may be gone one day, because the data set has merged it; its content
+     * is in the base branch then.
+     */
     function run(branch) {
+        var transform = FCT.referenceTransform;
+        var name = branch || transform.defaultBranch();
+        return load(name).catch(function (error) {
+            if (error.status !== 404 || name !== transform.defaultBranch() ||
+                name === transform.BASE_BRANCH) {
+                throw error;
+            }
+            FCT.log.info('reference', 'Standard-Branch nicht mehr vorhanden', name);
+            return load(transform.BASE_BRANCH);
+        });
+    }
+
+    // Loads one branch.
+    function load(name) {
         var transform = FCT.referenceTransform;
         var controller = new AbortController();
         var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
         var files = transform.FILES;
-        var name = branch || transform.SOURCE_BRANCH;
         var base = transform.sourceBase(name);
 
         return Promise.all([
@@ -92,5 +127,5 @@ FCT.referenceUpdate = (function () {
         });
     }
 
-    return { run: run, branches: branches };
+    return { run: run, branches: branches, branchFor: branchFor };
 })();

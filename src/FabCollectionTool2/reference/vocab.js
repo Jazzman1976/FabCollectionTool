@@ -58,8 +58,8 @@ FCT.DATA.vocab = {
         'Equipment', 'Hero', 'Instant', 'Macro', 'Mentor', 'Resource', 'Token', 'Weapon'
     ],
     metatypes: [
-        'Arakni', 'Event', 'High Seas', 'Omens of the Third Age', 'Puffin', 'Rosetta', 'Scurv',
-        'Invocation', 'Placeholder Card'
+        'Arakni', 'Event', 'High Seas', 'Omens of the Third Age', 'Outbreak', 'Puffin', 'Rosetta',
+        'Scurv', 'Invocation', 'Placeholder Card'
     ],
     handSubtypes: { '1H': '(1H)', '2H': '(2H)' },
 

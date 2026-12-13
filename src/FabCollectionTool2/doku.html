@@ -767,15 +767,18 @@
             <li><strong>Info</strong> zeigt Herkunft, Branch, Umfang und den letzten
                 Fehler.</li>
             <li><strong>Branch:</strong> Das Auswahlfeld vor dem Stand wählt, aus welchem
-                Branch des Datensatzes die Stammdaten kommen. Standard ist <em>develop</em>.
-                Neue Sets erscheinen oft zuerst in einem eigenen Branch (z. B.
-                <em>usurp-the-shadow-throne</em>); wählst du ihn, lädt die Anwendung sofort neu
-                und meldet neue Sets und zusätzliche Varianten. Die Wahl wird gemerkt. Ein
-                anderer Branch als <em>develop</em> ist orange markiert: Seine Daten sind eine
-                Vorschau und
-                können sich noch ändern. Lässt er sich nicht laden (z. B. inzwischen gelöscht),
-                gelten die bisherigen Stammdaten, und ein roter Hinweis bietet
-                <em>Zurück zu develop</em> an.</li>
+                Branch des Datensatzes die Stammdaten kommen. Hinter dem Standard steht
+                „(Standard)“, derzeit <em>outbreak</em>: the-fab-cube führt neue Sets in eigenen
+                Branches und übernimmt sie erst Monate später nach <em>develop</em>. Standard ist
+                deshalb der neueste Branch; er enthält alle anderen. Auch Sets, die noch nicht
+                erschienen sind, sind dabei.</li>
+            <li>Wählst du einen anderen Branch, lädt die Anwendung sofort neu und meldet neue
+                Sets und zusätzliche Varianten. Die Wahl wird gemerkt. Kommt später ein noch
+                neuerer Branch dazu, ist er bis zur nächsten Version der Anwendung als
+                Vorschau orange markiert: Seine Daten können sich noch ändern. Lässt sich der
+                gewählte Branch nicht laden (z. B. inzwischen gelöscht), gelten die bisherigen
+                Stammdaten, und ein roter Hinweis bietet die Rückkehr zum Standard an. Gibt es
+                den Standard-Branch selbst nicht mehr, lädt die Anwendung <em>develop</em>.</li>
             <li><strong>Übernehmen …</strong> listet jede Karte, die von den Stammdaten
                 abweicht, nach Set gruppiert (alle Sets zunächst zugeklappt), mit ihren
                 Abweichungen. Angehakte Karten übernehmen alle ihre abweichenden Werte;
@@ -808,10 +811,10 @@
         <h3>Farben des Stammdaten-Stands</h3>
         <table>
             <tr><th>Farbe</th><th>Bedeutung</th></tr>
-            <tr><td><span style="color: var(--surplus)">grün</span></td><td>online geladen aus
-                dem Standard-Branch <em>develop</em> – aktuell</td></tr>
-            <tr><td><span style="color: var(--stale)">orange</span></td><td>ein anderer Branch
-                (Vorschau), oder die Stammdaten waren online nicht erreichbar; dann gelten die
+            <tr><td><span style="color: var(--surplus)">grün</span></td><td>online geladen –
+                aktuell</td></tr>
+            <tr><td><span style="color: var(--stale)">orange</span></td><td>ein
+                Vorschau-Branch, oder die Stammdaten waren online nicht erreichbar; dann gelten die
                 mitgelieferten</td></tr>
             <tr><td><span style="color: var(--muted)">grau</span></td><td>die mitgelieferten
                 Stammdaten gelten, oder sie werden gerade geladen</td></tr>
@@ -887,7 +890,9 @@
         <h3 id="fabrary">Fabrary</h3>
         <ul>
             <li><strong>Import:</strong> der Sammlungsexport aus Fabrary. Zeilen mit Menge
-                werden zum Bestand, die Foilings werden zu ST/RF/CF/GF zusammengefasst.</li>
+                werden zum Bestand, die Foilings werden zu ST/RF/CF/GF zusammengefasst. Nennt
+                Fabrary ein Treatment anders als die Stammdaten, trägt der Import das der
+                Stammdaten ein.</li>
             <li><strong>Export:</strong> erzeugt eine Importdatei für Fabrary mit
                 <strong>allen Karten</strong> aus den Stammdaten – jede Variante in jedem
                 Foiling, das es gibt, aus allen Sets. Karten, die du nicht hast, stehen mit
@@ -1114,11 +1119,12 @@
         <p>Er weicht von den Stammdaten ab. Der Stift am Zeilenende zeigt den Stammdatenwert
             daneben und übernimmt ihn auf Wunsch; oder du lässt deinen Wert, dann bleibt die
             Markierung als Hinweis.</p>
-        <h3>Ich habe Karten aus einem Vorschau-Branch aufgenommen und bin zurück zu
-            develop gewechselt. Jetzt stehen sie mit „?“ da.</h3>
-        <p>Das ist richtig: <em>develop</em> kennt diese Kartennummern noch nicht. Es geht
-            nichts verloren; sobald das Set auch in <em>develop</em> ist, verschwindet das „?“.
-            Bis dahin kannst du den Vorschau-Branch weiter verwenden.</p>
+        <h3>Ich habe Karten aus einem Vorschau-Branch aufgenommen und bin zurück zum Standard
+            gewechselt. Jetzt stehen sie mit „?“ da.</h3>
+        <p>Das ist richtig: Der Standard-Branch kennt diese Kartennummern noch nicht. Es geht
+            nichts verloren; sobald das Set auch dort ist, verschwindet das „?“. Bis dahin
+            kannst du den Vorschau-Branch weiter verwenden. Dasselbe gilt, wenn du
+            <em>develop</em> wählst: Dort fehlen die neuesten Sets.</p>
         <h3>Kann ich einen Wert eintragen, der den Stammdaten widerspricht?</h3>
         <p>Ja, im Editiermodus – er wird als lokale Änderung ✱ markiert und beim Übernehmen
             nicht überschrieben.</p>

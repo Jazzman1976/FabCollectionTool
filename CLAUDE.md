@@ -21,7 +21,9 @@ Maintainer ist **Elmar** (GitHub `Jazzman1976`). Er entscheidet, merged und ver�
 
 ## Fachliche Regeln
 - **the-fab-cube ist die Quelle der Wahrheit** für Karten, Varianten und Foilings
-  (`reference/*.js`, online aus the-fab-cube `develop`). Nur Varianten ausgeben, die es dort gibt.
+  (`reference/*.js`, online derselbe Branch). Nur Varianten ausgeben, die es dort gibt. Die
+  Stammdaten kommen aus dem **letzten Branch**, der alle anderen enthält, nicht aus `develop`:
+  the-fab-cube merged erst Monate später (`reference/README.md`).
 - Fragen zu Talent, Klasse, Typ, Untertyp: im Regelwerk nachsehen, nicht raten
   (<https://rules.fabtcg.com/txt/latest/en-fab-cr.txt>, Typzeile nach Regel 2.14.1).
 - Kartenbestandteile (Metatyp, Talent, Klasse, Typ, Untertyp …) bekommen je eine eigene,
@@ -107,7 +109,8 @@ Ready for dev, Changes requested, In progress, In review, Done, Closed. Remote h
 - `release/<Major.Minor.0>` von `develop`. **Erst dort** Versionsnummer (`VERSION`,
   `FCT.VERSION` in `app/core.js`, alle `?v=` in `index.html` und `doku.html`, README-Titel)
   und Release Notes (`src/FabCollectionTool2/RELEASE-NOTES.md`).
-- Vorher prüfen: Stammdaten-Stand gegen the-fab-cube `develop` (`reference/README.md`).
+- Vorher prüfen: Stammdaten-Stand gegen den letzten Branch von the-fab-cube
+  (`reference/README.md`).
 - Jede Korrektur auf dem Release-Branch erhöht die dritte Stelle (2.4.0 → 2.4.1).
   Fehler nach der Veröffentlichung: `hotfix/<Version>` von `main`.
 - PR `release/<Version>` → `main` öffnen und Elmar Bescheid geben. Er testet final.

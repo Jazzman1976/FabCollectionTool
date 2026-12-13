@@ -7,7 +7,9 @@
  * Usage:
  *   node tools/build-reference.mjs
  *       <folder with set.csv, set-printing.csv, card.csv, card-printing.csv>
- *       [commit-sha] [commit-date]
+ *       <commit-sha> <commit-date> <branch>
+ * Take the latest branch of the data set, the one that contains all others (see
+ * reference/README.md). It becomes the default branch of the app.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,10 +20,10 @@ const toolDir = path.dirname(fileURLToPath(import.meta.url));
 const referenceDir = path.join(toolDir, '..', 'reference');
 
 // Read the command line.
-const [sourceDir, commit = '', commitDate = ''] = process.argv.slice(2);
-if (!sourceDir) {
+const [sourceDir, commit, commitDate, branch] = process.argv.slice(2);
+if (!branch) {
     console.error('Usage: node tools/build-reference.mjs <source folder>' +
-        ' [commit-sha] [commit-date]');
+        ' <commit-sha> <commit-date> <branch>');
     process.exit(1);
 }
 
@@ -65,7 +67,7 @@ writeData('printings.js',
 // Write the provenance of the data.
 const info = {
     source: transform.SOURCE_REPO,
-    branch: transform.SOURCE_BRANCH,
+    branch,
     commit,
     commitDate,
     built: new Date().toISOString().slice(0, 10)
