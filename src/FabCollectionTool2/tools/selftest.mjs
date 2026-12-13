@@ -37,8 +37,9 @@ let fetchAnswer = null; // stands in for the internet where a check needs it
 const FCT = loadApp({
     withReference: true,
     globals: { AbortController, fetch: (url) => fetchAnswer(url) },
-    extra: ['app/model.js', 'app/changelog.js', 'app/import-ods.js', 'app/import-fabrary.js',
-        'app/fabrary-map.js', 'app/export-fabrary.js', 'app/export-cardmarket.js',
+    extra: ['app/model.js', 'app/file-sync.js', 'app/changelog.js', 'app/import-ods.js',
+        'app/import-fabrary.js', 'app/fabrary-map.js', 'app/export-fabrary.js',
+        'app/export-cardmarket.js',
         'reference/cardmarket-map.js', 'app/cardmarket-map.js', 'app/cardmarket-prices.js',
         'app/cardmarket-sale.js', 'app/reference-update.js']
 });
@@ -1543,6 +1544,56 @@ if (!currentFile) {
     check('Cardmarket sale: sales in the change log', cs.earlier('1234567890', log).length === 1 &&
         cs.earlier('999999', log).length === 0 && cs.isSale('Verkauf #1') &&
         !cs.isSale('Geändert'));
+}
+
+// A file changed outside the app always wins (2.11.1): an old copy in the browser never counts
+// as newer, not even if new reference data fill in values while it is loaded.
+{
+    const { model, fileSync } = FCT;
+    const csv = (st, firstIn) => {
+        const collection = model.create();
+        const printing = FCT.reference.allPrintings().find((p) => {
+            const row = model.newRow({ Id: p[0] });
+            return FCT.reference.expected(row)?.['First In'];
+        });
+        const row = model.newRow({ Id: printing[0] });
+        Object.assign(row, FCT.reference.expected(row), { ST: st });
+        if (!firstIn) row['First In'] = '';
+        collection.rows.push(row);
+        return model.toCsv(collection);
+    };
+    const base = csv('3', true);
+    const gap = csv('3', false);          // as written before the reference data knew First In
+    const filled = model.toCsv(model.fromCsv(gap).collection);
+    check('Filled in values are no changes of the user', gap !== filled &&
+        !fileSync.hasOwnChanges(gap, filled) && fileSync.hasOwnChanges(gap, csv('2', true)));
+
+    const cases = {
+        'unchanged file': ['keep', base, '\uFEFF' + base, csv('2', true)],
+        'old copy, newer file': ['load', gap, csv('1', false), filled],
+        'both changed': ['conflict', base, csv('1', true), csv('2', true)],
+        'both changed alike': ['load', base, csv('2', true), csv('2', true)],
+        'unknown base': ['conflict', null, csv('1', true), csv('2', true)],
+        'empty file': ['unreadable', base, '', csv('2', true)],
+        'other file': ['unreadable', base, 'a,b\n1,2', csv('2', true)]
+    };
+    const wrong = Object.keys(cases).filter((name) => {
+        const [expected, ...texts] = cases[name];
+        return fileSync.decide(...texts) !== expected;
+    });
+    check('A changed file wins over the state in the app', wrong.length === 0, wrong.join(', '));
+
+    // Entries the copy still holds as new are not added twice.
+    const log = FCT.changelog;
+    log.clear();
+    const row = model.newRow({ Id: 'TST001', Name: 'Test' });
+    log.add('Geändert', row, 'ST', '2', '1');
+    const inFile = log.toRecords(log.entries());
+    log.add('Geändert', row, 'ST', '1', '0');
+    log.load(inFile);
+    check('Change log: entries of the file are not added again',
+        log.entries().length === 2 && log.pending().length === 1);
+    log.clear();
 }
 
 // Line length of hand-written source files (generated data files are exempt). Only source

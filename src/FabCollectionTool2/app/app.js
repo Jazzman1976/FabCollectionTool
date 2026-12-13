@@ -8,6 +8,8 @@ FCT.app = (function () {
     var model = FCT.model;
     var settings = FCT.settings;
     var changelog = FCT.changelog;
+    var fileSync = FCT.fileSync;
+    var withoutBom = fileSync.withoutBom;
 
     // Application state. The collection lives in its file; the browser keeps only a copy.
     var state = {
@@ -27,6 +29,9 @@ FCT.app = (function () {
         backupOffered: false,
         autosaveChoice: null,  // autosave decision for the open file: 'on', 'off' or null
         fileText: null,        // file content when last read or written (to notice changes)
+        configText: null,      // content of the configuration file, likewise
+        edits: 0,              // counts the changes, to notice new ones during a save
+        saving: false,         // "Speichern" is writing the files
         fromCopy: false,       // shown from the browser copy, not yet connected to the file
         autosave: { timer: null, running: false, saved: null, error: '' },
         clipboard: null,       // copied row, see onAction('copy')
@@ -396,6 +401,7 @@ FCT.app = (function () {
     // "Save changes?" then fits what just happened.
     function setDirty(dirty) {
         state.dirty = dirty;
+        if (dirty) state.edits++;
         updateStatus();
         if (dirty && needsWriteAccess()) guarded(function () {
             return askFileAccess('readwrite');
@@ -424,6 +430,7 @@ FCT.app = (function () {
         state.fileText = null;
         state.fromCopy = false;
         state.configText = null;
+        state.configBroken = null;
         clearTimeout(state.autosave.timer);
         state.autosave = { timer: null, running: false, saved: null, error: '', denied: false };
         state.dirty = !!dirty;
@@ -1182,7 +1189,7 @@ FCT.app = (function () {
         return FCT.storage.listFolder(state.folder).then(function (names) {
             var files = names.filter(function (name) {
                 return /\.csv$/i.test(name) && !/-log\.csv$/i.test(name) &&
-                    !/-backup-/i.test(name);
+                    !/-(backup|konflikt)-/i.test(name);
             });
             var choose = null;
             var list = el('ul', { className: 'folder-files' }, files.map(function (name) {
@@ -1274,14 +1281,20 @@ FCT.app = (function () {
     /*
      * Loads the earlier change log of the opened collection: from its log file in the
      * working folder, otherwise from the browser copy (if it is the same file as last time).
+     * Entries not written yet stay behind them.
      */
     function loadLog(last) {
         if (fileInFolder()) {
             return FCT.storage.readFolderFile(state.folder, logName()).then(function (file) {
                 var records = file.text.trim() ? FCT.csv.parse(withoutBom(file.text)) : [];
-                if (records.length && records[0].join('|') === changelog.HEADER.join('|')) {
-                    changelog.load(records.slice(1));
+                if (!records.length || records[0].join('|') !== changelog.HEADER.join('|')) {
+                    return;
                 }
+                // Nothing to do if the file holds what is shown already.
+                records = records.slice(1);
+                var shown = changelog.toRecords(changelog.entries()
+                    .slice(0, changelog.written()));
+                if (JSON.stringify(records) !== JSON.stringify(shown)) changelog.load(records);
             }).catch(function (error) {
                 FCT.log.warn('log', 'Protokolldatei nicht lesbar', error);
             });
@@ -1329,9 +1342,32 @@ FCT.app = (function () {
         return { sets: sorted(map.sets), variants: sorted(map.variants) };
     }
 
-    function configText() {
-        var config = Object.assign({ version: CONFIG_VERSION }, configValues());
+    function configText(values) {
+        var config = Object.assign({ version: CONFIG_VERSION }, values || configValues());
         return JSON.stringify(config, null, 2) + '\n';
+    }
+
+    // The values of a configuration text in a comparable form, or null if it is not readable.
+    function normalConfig(text) {
+        try {
+            var config = JSON.parse(withoutBom(text || '{}'));
+            return JSON.stringify([(config.collectedSets || []).slice().sort(),
+                (config.hiddenSets || []).slice().sort(),
+                sortedMap(FCT.fabraryMap.normalize(config.fabrary))]);
+        } catch (error) {
+            return null;
+        }
+    }
+
+    // The configuration as shown and the file text it is based on (see loadConfig).
+    function openConfig() {
+        return { config: configValues(), configText: state.configText };
+    }
+
+    // True if the shown configuration differs from its file and has to be written.
+    function configChanged() {
+        return fileInFolder() && state.configText != null &&
+            fileSync.hasOwnChanges(state.configText, configText(), normalConfig);
     }
 
     // Takes the values of a configuration ({ collectedSets, hiddenSets, fabrary }) into the
@@ -1350,31 +1386,56 @@ FCT.app = (function () {
     /*
      * Loads the configuration of the opened collection: from its file in the working folder,
      * otherwise from the browser copy (if it is the same file as last time). A missing file
-     * is no error: older collections have none.
+     * is no error: older collections have none. own: last holds the configuration shown so
+     * far ({ config, configText }); it stays only if the file is unchanged since then (see
+     * file-sync.js). Resolves with true if the file brought other values.
      */
-    function loadConfig(last) {
+    function loadConfig(last, own) {
         state.configText = null;
-        if (fileInFolder()) {
-            return FCT.storage.readFolderFile(state.folder, configName()).then(function (file) {
-                if (!file.text.trim()) return;
-                applyConfig(JSON.parse(withoutBom(file.text)));
-                state.configText = file.text;
-                rebuild();
-            }).catch(function (error) {
-                FCT.log.warn('config', 'Konfigurationsdatei nicht lesbar', error);
-                showMessage('Konfiguration', configName() + ' ließ sich nicht lesen (' +
-                    (error && error.message) + '). Die Auswahl der angezeigten Sets und die ' +
-                    'eigene Fabrary-Zuordnung fehlen deshalb.', 'error');
-            });
+        if (!fileInFolder()) {
+            if (last && last.config) { applyConfig(last.config); rebuild(); }
+            return Promise.resolve(false);
         }
-        if (last && last.config) { applyConfig(last.config); rebuild(); }
-        return Promise.resolve();
+        return FCT.storage.readFolderFile(state.folder, configName()).then(function (file) {
+            if (!file.text.trim()) {
+                if (own && last.config) { applyConfig(last.config); rebuild(); }
+                return false;
+            }
+            var known = !!(own && last.config && last.configText != null);
+            var shown = known ? configText(last.config) : file.text;
+            var action = fileSync.decide(known ? last.configText : null, file.text, shown,
+                normalConfig);
+            if (action === 'unreadable') return configUnreadable(file.text);
+            if (action === 'conflict') {
+                keepAside([{ ending: '-config.json', text: shown }], configName(),
+                    ['angezeigte und ausgeblendete Sets, Fabrary-Zuordnung']);
+            }
+            applyConfig(action === 'keep' ? last.config : JSON.parse(withoutBom(file.text)));
+            state.configText = file.text;
+            rebuild();
+            rememberCurrent();
+            return action !== 'keep' && !!own &&
+                normalConfig(configText(last.config)) !== normalConfig(file.text);
+        });
+    }
+
+    // A broken configuration file is reported once and never overwritten.
+    function configUnreadable(text) {
+        if (state.configBroken === text) return false;
+        state.configBroken = text;
+        FCT.log.warn('config', 'Konfigurationsdatei nicht lesbar', configName());
+        showMessage('Konfiguration', configName() + ' ließ sich nicht lesen und wird nicht ' +
+            'überschrieben. Die Auswahl der angezeigten Sets und die eigene ' +
+            'Fabrary-Zuordnung fehlen deshalb oder werden nicht gespeichert.', 'error');
+        return false;
     }
 
     // Writes the configuration file if the collection lies in the working folder and the
     // content changed. Without a working folder the copy in the browser keeps it; a notice
-    // says so once, as soon as there is something to keep.
-    function saveConfig() {
+    // says so once, as soon as there is something to keep. If the file was changed outside
+    // the app, it is loaded instead. newFile: the collection was saved as a new file, so an
+    // older configuration under that name does not count.
+    function saveConfig(newFile) {
         var text = configText();
         if (!fileInFolder()) {
             var keep = state.collection.collectedSets.length ||
@@ -1390,10 +1451,16 @@ FCT.app = (function () {
             return Promise.resolve();
         }
         if (text === state.configText) return Promise.resolve();
-        return FCT.storage.writeFolderFile(state.folder, configName(), text).then(function () {
-            state.configText = text;
-            FCT.log.debug('config', 'Konfiguration gespeichert', { name: configName() });
-        }, function (error) {
+        var name = configName();
+        return FCT.storage.readFolderFile(state.folder, name).then(function (file) {
+            if (!newFile && file.text.trim() && file.text !== state.configText) {
+                return loadConfig(openConfig(), true);
+            }
+            return FCT.storage.writeFolderFile(state.folder, name, text).then(function () {
+                state.configText = text;
+                FCT.log.debug('config', 'Konfiguration gespeichert', { name: name });
+            });
+        }).catch(function (error) {
             FCT.log.error('config', 'Konfigurationsdatei nicht geschrieben', error);
         });
     }
@@ -1402,16 +1469,11 @@ FCT.app = (function () {
      * Copy of the last collection in the browser (decided 23.09.2026). After every load,
      * save and change (shortly delayed), the current collection is written to IndexedDB
      * together with its file handle and autosave decision. At the next start it is shown
-     * at once; the file stays the original (see restoreLast / connectFile).
+     * at once, and it helps if the file cannot be reached. The file stays the original and
+     * always wins (2.11.1, see file-sync.js, restoreLast and connectFile).
      */
     var COPY_DELAY = 1000;
     var copyTimer = null;
-
-    // File texts are compared without byte order mark: the app writes one, but the browser
-    // drops it when reading.
-    function withoutBom(text) {
-        return text && text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
-    }
 
     function rememberCurrent() {
         clearTimeout(copyTimer);
@@ -1431,6 +1493,7 @@ FCT.app = (function () {
             logHandle: state.logHandle || state.logCandidate || null,
             autosave: state.autosaveChoice,
             config: configValues(),
+            configText: state.configText,
             text: model.toCsv(state.collection),
             fileText: state.fileText,
             updated: new Date().toISOString()
@@ -1449,14 +1512,14 @@ FCT.app = (function () {
             var loaded = model.fromCsv(last.text);
             if (!loaded.collection) return null;
             var copyChanged = last.fileText != null &&
-                model.toCsv(model.fromCsv(last.fileText).collection || model.create()) !==
-                last.text;
+                fileSync.hasOwnChanges(last.fileText, last.text);
             setCollection(loaded.collection, last.name ? { name: last.name,
                 handle: last.handle || null, inFolder: !!last.inFolder } : null,
                 copyChanged || !last.handle);
             changelog.load(last.log || [], last.logWritten);
             if (last.config) { applyConfig(last.config); rebuild(); }
             state.fileText = last.fileText;
+            state.configText = last.configText == null ? null : last.configText;
             state.openedText = last.fileText;
             state.logCandidate = last.logHandle || null;
             state.autosaveChoice = last.autosave || null;
@@ -1482,8 +1545,7 @@ FCT.app = (function () {
             if (last.inFolder && state.folder) {
                 if (state.folderAccess) {
                     return deriveFileHandle().then(function () {
-                        last.handle = state.file.handle;
-                        return connectFile(last, true);
+                        return connectFile(true);
                     });
                 }
                 showRestoreNotice(last, 'readwrite', 'Angezeigt wird die Kopie im Browser. ' +
@@ -1494,7 +1556,7 @@ FCT.app = (function () {
             }
             var mode = last.autosave === 'on' ? 'readwrite' : 'read';
             return FCT.storage.queryAccess(last.handle, mode).then(function (access) {
-                if (access === 'granted') return connectFile(last, mode === 'readwrite');
+                if (access === 'granted') return connectFile(mode === 'readwrite');
 
                 // Diagnosis: "Allow on every visit" should make the browser answer "granted"
                 // here. If it does not, the browser did not keep the permission.
@@ -1549,7 +1611,7 @@ FCT.app = (function () {
      * Asks the browser for access to the file of the shown collection. The browser only
      * asks right after a click or key press, so this runs from the banner button, the
      * autosave button, or the first change (see setDirty). A collection shown from the
-     * browser copy is compared with its file first (connectFile).
+     * browser copy is compared with its file first (connectFile), and its result is returned.
      */
     var askingAccess = false;
 
@@ -1560,8 +1622,6 @@ FCT.app = (function () {
         var viaFolder = !!(state.file.inFolder && state.folder);
         var target = viaFolder ? state.folder : handle;
         if (viaFolder) mode = 'readwrite';
-        var last = { handle: handle, name: state.file.name, autosave: state.autosaveChoice,
-            logHandle: state.logCandidate, inFolder: viaFolder };
         if (mode === 'readwrite') showPermissionNotice(viaFolder);
         return FCT.storage.requestAccess(target, mode).then(function (granted) {
             FCT.notices.clear('permission');
@@ -1578,9 +1638,8 @@ FCT.app = (function () {
                 return null;
             }
             return (viaFolder ? deriveFileHandle() : Promise.resolve()).then(function () {
-                last.handle = state.file.handle;
                 if (mode === 'readwrite') ensureLogAccess(true);
-                if (state.fromCopy) return connectFile(last, mode === 'readwrite');
+                if (state.fromCopy) return connectFile(mode === 'readwrite');
                 state.writable = mode === 'readwrite';
                 state.autosave.denied = false;
                 updateStatus();
@@ -1627,63 +1686,212 @@ FCT.app = (function () {
     }
 
     /*
-     * Connects the shown copy with its file. If the file is unchanged since the copy was
-     * made, the copy (including changes made meanwhile) stays and autosave takes over. If the
-     * file was changed elsewhere, the file wins - unless the copy has changes of its own;
-     * then the user decides.
+     * Reads the file of the open collection and compares it with the state in the app (see
+     * file-sync.js). Resolves with { action, file, error }: an action of fileSync.decide,
+     * 'missing' if the file is gone, or 'other' if another collection was opened meanwhile.
      */
-    function connectFile(last, writable) {
-        return FCT.storage.readHandle(last.handle).then(function (result) {
-            FCT.notices.clear('restore');
-            FCT.log.info('file', 'Mit Datei verbunden', { name: result.name,
-                unchanged: withoutBom(result.text) === state.fileText, dirty: state.dirty });
-            state.fromCopy = false;
-            state.writable = writable;
-            if (writable) ensureLogAccess(false);
-            if (withoutBom(result.text) === state.fileText) {
-                updateStatus();
-                if (state.dirty) scheduleAutosave();
-                showMessage('Mit Datei verbunden', result.name + ' ist verbunden.' +
-                    (canAutosave() ? ' Automatisches Speichern ist an.' : ''));
-                return null;
-            }
-            if (!state.dirty) return reloadFromFile(result, last, writable);
-            return openDialog({
-                title: 'Datei wurde außerhalb geändert',
-                body: el('p', { text: result.name + ' wurde seit dem letzten Stand außerhalb ' +
-                    'der Anwendung geändert, und die Kopie im Browser hat eigene, noch nicht ' +
-                    'gespeicherte Änderungen.' }),
-                buttons: [
-                    { label: 'Datei laden (Änderungen der Kopie verwerfen)', value: 'file' },
-                    { label: 'Kopie behalten (Datei wird überschrieben)', value: 'copy',
-                        primary: true }
-                ]
-            }).then(function (choice) {
-                if (choice === 'file') return reloadFromFile(result, last, writable);
-                state.fileText = withoutBom(result.text);
-                updateStatus();
-                scheduleAutosave();
-                return null;
-            });
+    function compareFile() {
+        var current = state.file;
+        return FCT.storage.readHandle(current.handle).then(function (file) {
+            if (state.file !== current) return { action: 'other' };
+            return { file: file, action: fileSync.decide(state.fileText, file.text,
+                model.toCsv(state.collection)) };
         }, function (error) {
             FCT.log.warn('file', 'Datei nicht lesbar', error);
-            showMessage('Datei', last.name + ' ließ sich nicht lesen (' + error.message +
-                '). Wurde die Datei verschoben? Die Kopie bleibt angezeigt; bitte über ' +
-                '„Öffnen“ laden oder speichern.', 'error');
+            return { error: error,
+                action: error && error.name === 'NotFoundError' ? 'missing' : 'unreadable' };
         });
     }
 
-    function reloadFromFile(result, last, writable) {
-        if (!loadCollection(result)) return null;
-        loadConfig(last);
-        state.autosaveChoice = last.autosave || null;
-        state.logCandidate = last.logHandle || null;
+    // Explains why the file can be neither loaded nor written.
+    function fileProblem(found) {
+        return state.file.name + (found.action === 'missing'
+            ? ' wurde nicht gefunden. Wurde die Datei verschoben oder umbenannt?'
+            : ' ließ sich nicht als Bestand lesen' +
+                (found.error ? ' (' + found.error.message + ')' : '') +
+                ' und wird deshalb nicht überschrieben.');
+    }
+
+    /*
+     * Connects the shown copy with its file. If the file is unchanged since the copy was
+     * made, the copy (including changes not saved yet) stays and autosave takes over. If the
+     * file was changed elsewhere, the file wins. Resolves with 'keep', 'loaded', or the
+     * action that prevented it; then the copy stays on display.
+     */
+    function connectFile(writable) {
+        return compareFile().then(function (found) {
+            FCT.log.info('file', 'Mit Datei verbunden', { name: state.file && state.file.name,
+                action: found.action, dirty: state.dirty });
+            if (found.action === 'other') return found.action;
+            if (found.action === 'missing' || found.action === 'unreadable') {
+                showMessage('Datei', fileProblem(found) + ' Die Kopie im Browser bleibt ' +
+                    'angezeigt. Bitte den Bestand über „Öffnen“ laden oder die Kopie mit ' +
+                    '„Backup“ sichern.', 'error');
+                return found.action;
+            }
+            FCT.notices.clear('restore');
+            if (found.action !== 'keep') return takeFile(found, writable);
+
+            // Log and configuration are read from their files, too.
+            state.fromCopy = false;
+            state.writable = writable;
+            if (writable) ensureLogAccess(false);
+            return loadLog().then(function () {
+                return fileInFolder() ? loadConfig(openConfig(), true) : null;
+            }).then(function () {
+                if (configChanged()) state.dirty = true;
+                updateStatus();
+                if (state.dirty) scheduleAutosave();
+                showMessage('Mit Datei verbunden', state.file.name + ' ist verbunden.' +
+                    (canAutosave() ? ' Automatisches Speichern ist an.' : ''));
+                return 'keep';
+            });
+        });
+    }
+
+    /*
+     * Loads the file that was changed outside the app (found: see compareFile) instead of the
+     * state in the app. Changes not saved yet are kept in a file aside. The view stays.
+     */
+    function takeFile(found, writable) {
+        var conflict = found.action === 'conflict';
+        var own = '﻿' + model.toCsv(state.collection);
+        var pending = changelog.toRecords(changelog.pending());
+        var last = Object.assign(openConfig(), { autosave: state.autosaveChoice,
+            logHandle: state.logHandle || state.logCandidate, logWritten: changelog.written(),
+            log: changelog.toRecords(changelog.entries()) });
+        found.file.inFolder = state.file.inFolder;
+        if (viewReady) saveView();
+        viewReady = false;
+        loadCollection(found.file);
+        state.autosaveChoice = last.autosave;
+        state.logCandidate = last.logHandle;
         state.writable = writable;
         if (writable) ensureLogAccess(false);
-        showMessage('Mit Datei verbunden', result.name + ' wurde außerhalb geändert und neu ' +
-            'geladen.');
-        updateStatus();
-        return null;
+
+        // Log entries of discarded changes are left out; the notice names them.
+        if (!conflict && fileInFolder()) changelog.load(pending, 0);
+        if (conflict) {
+            keepAside([{ ending: '.csv', text: own }], found.file.name, pending.map(changeText));
+        } else {
+            showMessage('Datei neu geladen', found.file.name + ' wurde außerhalb der ' +
+                'Anwendung geändert und neu geladen.');
+        }
+        return loadLog(last).then(function () {
+            return loadConfig(last, true);
+        }).then(function () {
+            if (configChanged()) setDirty(true);
+            restoreView();
+            updateStatus();
+            return 'loaded';
+        });
+    }
+
+    // A change log record in short form, e.g. "IAR001 Name, ST: 2 → 1".
+    function changeText(r) {
+        return [r[2], r[3]].filter(Boolean).join(' ') + (r[5] ? ', ' + r[5] : ' – ' + r[1]) +
+            ': ' + (r[6] || 'leer') + ' → ' + (r[7] || 'leer');
+    }
+
+    /*
+     * Keeps own changes that gave way to a changed file: in the working folder as
+     * <collection>-konflikt-<time>, otherwise the notice offers to save them. files: list of
+     * { ending, text }; fileName: the file that was loaded; changes: what was discarded, as
+     * text.
+     */
+    function keepAside(files, fileName, changes) {
+        var name = fileSync.asideName(state.file.name, util.timestamp());
+        var names = files.map(function (f) { return name + f.ending; });
+        var intro = fileName + ' wurde außerhalb der Anwendung geändert. Es gilt die Datei; ' +
+            'deine noch nicht gespeicherten Änderungen wurden nicht übernommen' +
+            (changes.length ? ' (' + changes.slice(0, 5).join('; ') + (changes.length > 5
+                ? ' und ' + (changes.length - 5) + ' weitere' : '') + ')' : '') + '. ';
+        FCT.log.warn('file', 'Konflikt: Datei geladen, eigener Stand daneben', { file: fileName,
+            aside: names, changes: changes.length });
+
+        function offer() {
+            FCT.notices.show('conflict-' + fileName, 'warn', intro, { closable: true,
+                buttons: files.map(function (f, i) {
+                    return { label: 'Meinen Stand speichern …', primary: true,
+                        onClick: guarded(function () {
+                            return FCT.storage.saveAs(names[i], f.text);
+                        }) };
+                }) });
+        }
+        if (!hasFolder()) { offer(); return Promise.resolve(); }
+        return Promise.all(files.map(function (f, i) {
+            return FCT.storage.writeFolderFile(state.folder, names[i], f.text);
+        })).then(function () {
+            FCT.notices.show('conflict-' + fileName, 'warn', intro + 'Dein Stand liegt als ' +
+                names.join(', ') + ' im Arbeitsordner.', { closable: true });
+        }, function (error) {
+            FCT.log.error('file', 'Eigener Stand nicht geschrieben', error);
+            offer();
+        });
+    }
+
+    /*
+     * Checked before every write: may the file be written? Resolves with true if it is
+     * unchanged, with 'new' if there is no file (any more), otherwise with false: then the
+     * changed file was loaded instead, or the browser did not allow the access. Fails if the
+     * file cannot be read.
+     */
+    function readyToWrite() {
+        if (!state.file || !state.file.handle) return Promise.resolve('new');
+        var writable = state.writable;
+        var checked = state.fromCopy ? Promise.resolve(askFileAccess('readwrite'))
+            : compareFile().then(function (found) {
+                if (found.action === 'load' || found.action === 'conflict') {
+                    return takeFile(found, writable);
+                }
+                if (found.action === 'unreadable') throw new Error(fileProblem(found));
+                return found.action;
+            });
+        return checked.then(function (action) {
+            return action === 'keep' || (action === 'missing' ? 'new' : false);
+        });
+    }
+
+    /*
+     * Back in the window: files changed meanwhile (by another program, another device or
+     * another tab) are loaded at once. While a dialog is open, a cell is edited or a save is
+     * running, nothing is replaced; then the check before the next write does it.
+     */
+    var checkingFiles = false;
+
+    function mayReload() {
+        return !document.hidden && !state.fromCopy && !!(state.file && state.file.handle) &&
+            !$('dialog').open && !document.querySelector('.cell-editor') && !state.saving &&
+            !state.autosave.running && !state.autosave.timer;
+    }
+
+    function checkFiles() {
+        if (checkingFiles || !viewReady || !mayReload()) return Promise.resolve();
+        checkingFiles = true;
+        var writable = state.writable;
+        return compareFile().then(function (found) {
+            if (!mayReload()) return null;
+            if (found.action === 'load' || found.action === 'conflict') {
+                return takeFile(found, writable);
+            }
+            if (found.action !== 'keep' || !fileInFolder()) return null;
+            return loadLog().then(refreshConfig);
+        }).catch(function (error) {
+            FCT.log.warn('file', 'Dateien nicht geprüft', error);
+        }).then(function () { checkingFiles = false; });
+    }
+
+    // Loads the configuration file if it was changed outside the app.
+    function refreshConfig() {
+        return FCT.storage.readFolderFile(state.folder, configName()).then(function (file) {
+            if (!file.text.trim() || file.text === state.configText) return null;
+            return loadConfig(openConfig(), true).then(function (changed) {
+                if (changed) {
+                    showMessage('Datei neu geladen', configName() + ' wurde außerhalb der ' +
+                        'Anwendung geändert und neu geladen.');
+                }
+            });
+        });
     }
 
     /*
@@ -1770,6 +1978,7 @@ FCT.app = (function () {
             state.autosaveChoice = 'off';
             rememberCurrent();
             clearTimeout(state.autosave.timer);
+            state.autosave.timer = null;
             updateStatus();
             return null;
         }
@@ -1790,9 +1999,26 @@ FCT.app = (function () {
      */
     function save() {
         clearTimeout(state.autosave.timer);
+        state.autosave.timer = null;
+        return readyToWrite().then(function (ready) {
+            if (!ready) return null;
+            state.saving = true;
+            return writeCollection(ready === 'new').then(function (result) {
+                state.saving = false;
+                return result;
+            }, function (error) {
+                state.saving = false;
+                throw error;
+            });
+        });
+    }
+
+    // Writes the collection, its configuration and its log. newFile: there is no file yet
+    // (or it is gone), so the name or place is asked for.
+    function writeCollection(newFile) {
         var text = '﻿' + model.toCsv(state.collection);
         var started = Date.now();
-        var target = state.file && state.file.handle ? Promise.resolve(null)
+        var target = !newFile ? Promise.resolve(null)
             : ensureFolder().then(function () { return hasFolder() ? askFileName() : null; });
         return target.then(function (name) {
             if (name === false) return null;
@@ -1802,7 +2028,8 @@ FCT.app = (function () {
                         return { name: name, handle: handle, method: 'file', inFolder: true };
                     });
             }
-            return FCT.storage.saveCollection(text, state.file).then(function (result) {
+            var current = newFile && state.file ? { name: state.file.name } : state.file;
+            return FCT.storage.saveCollection(text, current).then(function (result) {
                 return result && result.handle ? placeFile(result) : result;
             });
         }).then(function (result) {
@@ -1828,7 +2055,7 @@ FCT.app = (function () {
                         'der Statuszeile).' : '')
                 : result.name + ' wurde als Download gespeichert (Download-Ordner des ' +
                     'Browsers).');
-            return saveConfig().then(function () { return saveLog(true); });
+            return saveConfig(newFile).then(function () { return saveLog(true); });
         });
     }
 
@@ -1847,9 +2074,10 @@ FCT.app = (function () {
 
     /*
      * Automatic saving (Chrome/Edge only): after each change and 1.5 s without further
-     * changes, the collection is written into its file and new change log entries are
-     * appended to the log file. The browser allows this only for a file the user opened or
-     * saved with write permission; otherwise saving stays manual.
+     * changes, the collection is written into its file - unless the file was changed outside
+     * the app (see readyToWrite) - and new change log entries are appended to the log file.
+     * The browser allows this only for a file the user opened or saved with write permission;
+     * otherwise saving stays manual.
      */
     var AUTOSAVE_DELAY = 1500;
 
@@ -1871,12 +2099,31 @@ FCT.app = (function () {
         if (!canAutosave() || !state.dirty) return;
         if (auto.running) { scheduleAutosave(); return; }
         auto.running = true;
+        readyToWrite().then(function (ready) {
+            // A changed file was loaded instead; a missing one is not created silently.
+            if (ready === 'new') throw new Error(fileProblem({ action: 'missing' }));
+            return ready ? writeAutomatically(auto) : null;
+        }).catch(function (error) {
+            auto.error = error && error.message ? error.message : String(error);
+            FCT.log.error('file', 'Automatisches Speichern fehlgeschlagen', error);
+            FCT.notices.show('autosave', 'error', 'Automatisches Speichern fehlgeschlagen: ' +
+                auto.error, { buttons: [{ label: 'Jetzt speichern', primary: true,
+                    onClick: guarded(save) }], closable: true });
+        }).then(function () {
+            auto.running = false;
+            updateStatus();
+        });
+    }
+
+    // The write itself, after the check. Changes made meanwhile stay to be saved.
+    function writeAutomatically(auto) {
+        var edits = state.edits;
         var text = '﻿' + model.toCsv(state.collection);
         var started = Date.now();
-        FCT.storage.writeFile(state.file.handle, text).then(function () {
+        return FCT.storage.writeFile(state.file.handle, text).then(function () {
             auto.saved = new Date();
             auto.error = '';
-            state.dirty = false;
+            state.dirty = state.edits !== edits;
             state.fileText = withoutBom(text);
             FCT.notices.clear('autosave');
             FCT.log.debug('file', 'Automatisch gespeichert', { name: state.file.name,
@@ -1887,15 +2134,6 @@ FCT.app = (function () {
                 return fileInFolder() || state.logHandle || state.logCandidate
                     ? saveLog(false) : null;
             });
-        }).catch(function (error) {
-            auto.error = error && error.message ? error.message : String(error);
-            FCT.log.error('file', 'Automatisches Speichern fehlgeschlagen', error);
-            FCT.notices.show('autosave', 'error', 'Automatisches Speichern fehlgeschlagen: ' +
-                auto.error, { buttons: [{ label: 'Jetzt speichern', primary: true,
-                    onClick: guarded(save) }], closable: true });
-        }).then(function () {
-            auto.running = false;
-            updateStatus();
         });
     }
 
@@ -5180,6 +5418,9 @@ FCT.app = (function () {
                 closeDropdowns(null);
             }
         });
+        // Files changed outside the app are loaded when the user comes back.
+        window.addEventListener('focus', checkFiles);
+        document.addEventListener('visibilitychange', checkFiles);
         window.addEventListener('beforeunload', function (e) {
             if (!state.dirty && !state.autosave.running) return;
             e.preventDefault();

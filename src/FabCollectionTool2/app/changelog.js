@@ -83,6 +83,11 @@ FCT.changelog = (function () {
     function load(records, writtenCount) {
         var old = fromRecords(records || []);
         var fresh = entries.slice(written);
+        // The copy in the browser may hold entries as new that are in the file already.
+        if (writtenCount == null) {
+            var known = new Set(toRecords(old).map(function (r) { return r.join('|'); }));
+            fresh = fresh.filter(function (e) { return !known.has(toRecords([e])[0].join('|')); });
+        }
         written = writtenCount == null ? old.length : Math.min(writtenCount, old.length);
         entries = old.concat(fresh);
         trim();

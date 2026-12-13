@@ -41,6 +41,9 @@ Maintainer ist **Elmar** (GitHub `Jazzman1976`). Er entscheidet, merged und ver�
 - In der Bestands-CSV nur relevante Daten, keine leeren Zeilen. Was dauerhaft zum Bestand gehört,
   aber nicht in die CSV passt, kommt in `<bestand>-config.json` im Arbeitsordner, nicht in
   Browser-Speicher (der ist nur für Ansichtseinstellungen).
+- **Die Dateien im Arbeitsordner haben immer Vorrang** (Elmar, 13.12.2026). Die Kopie im Browser
+  ist nur Sicherheit und Fallback; sie darf eine neuere Datei nie überschreiben. Vor jedem
+  Schreiben wird mit der Datei verglichen (`app/file-sync.js`), bei Abweichung gilt die Datei.
 - Fabrary-Export: *Have* nie leer (0 = fehlt). Wo Fabrary anders benennt, gilt die
   Fabrary-Zuordnung (`reference/fabrary-map.js` plus eigene Einträge in der Konfigurationsdatei).
   **Fabrarys Import ersetzt die ganze Sammlung** – Test-Dateien nie ins echte Konto.
