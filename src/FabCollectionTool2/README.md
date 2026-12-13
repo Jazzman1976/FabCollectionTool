@@ -1,4 +1,4 @@
-# FabCollectionTool 2.10.2
+# FabCollectionTool 2.11.0
 
 Verwaltung einer Flesh-and-Blood-Kartensammlung im Browser. Keine Installation, kein Server,
 keine Abhängigkeiten.

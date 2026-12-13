@@ -6,6 +6,49 @@ die nie genutzt wurde). Eine neue Version entsteht als Branch `release/<Version>
 (z. B. 2.4.0 → 2.4.1). Nach dem Test wird der Branch nach `main` gemergt (Veröffentlichung als
 GitHub Page, Tag) und danach zurück nach `develop`.
 
+## 2.11.0 – 13.12.2026
+
+### Neu
+- **Cardmarket-Verkauf austragen** (#116): *Bestand → Verkauf austragen …* nimmt die Karten eines
+  Verkaufs in einem Schritt aus dem Bestand.
+  - Den Text der Verkaufsseite von „Sale #…“ bis zur letzten Karte kopieren und einfügen. Eine
+    Vorschau zeigt je Karte die Menge vorher und nachher; erst *Austragen* ändert etwas.
+  - Passen mehrere Zeilen deines Bestands, z. B. verschiedene Sprachen, wählst du die richtige.
+    Geraten wird nichts, und keine Menge geht unter 0.
+  - Jeder Eintrag im Protokoll heißt „Verkauf #…“ mit der Bestellnummer. Fügst du denselben
+    Verkauf noch einmal ein, warnt die Vorschau mit Tag und Karten (soweit das Protokoll
+    zurückreicht). Einen stornierten Verkauf nimmst du dort mit *Rückgängig* zurück.
+  - Name und Adresse des Käufers liest die Anwendung nicht aus, der Text wird nicht gespeichert.
+  - Optional kopiert das Userscript
+    [„Cardmarket copy order details“](https://gist.github.com/Jazzman1976/ac5d60159deb757b82128cb986002c0d)
+    den Verkauf mit einem Klick und liefert die Sprache der Karten mit.
+
+### Geändert
+- **Stammdaten aus dem neuesten Branch** (#118): Standard ist jetzt `outbreak` statt `develop`.
+  the-fab-cube übernimmt neue Sets erst Monate später nach `develop`; der neueste Branch enthält
+  alle anderen. Wer „develop (Standard)“ gewählt hatte, wechselt automatisch. Gibt es den
+  Standard-Branch einmal nicht mehr, lädt die Anwendung `develop`.
+- **Import aus Fabrary:** Nennt Fabrary ein Treatment anders als die Stammdaten, trägt der
+  Import das der Stammdaten ein. Sonst würde der nächste Export diese Zeilen auslassen.
+
+### Korrigiert
+- **Rückgängig** geht jetzt auch, wenn die letzte Karte einer Zeile ausgetragen wurde und die
+  Zeile wieder grau (○) ist. Bisher hieß es „wurde inzwischen geändert“.
+
+### Stammdaten
+- the-fab-cube `outbreak` auf `f30ed31` vom 30.11.2026 (#118): 12.196 statt 11.243 Drucke.
+  - *Usurp the Shadow Throne* (IAR) ist vollständig. Neu sind u. a. *Armory Deck – Malice* (AMA)
+    und die Silver-Age-Decks SAT und SBW.
+  - Auch das noch nicht erschienene *Outbreak* (OBK) ist enthalten. Seine Daten können sich
+    noch ändern.
+- Fabrary-Zuordnung neu (Fabrary-Export vom 12.12.2026): Fabrary hat rund 60 Varianten umbenannt,
+  dazu kommen die neuen Sets.
+- Cardmarket-Zuordnung unverändert (Stand 28.10.2026).
+
+### Entwicklung
+- Neue Datei `app/cardmarket-sale.js`. `tools/build-reference.mjs` verlangt jetzt auch den Branch.
+- Selbsttest: Cardmarket-Verkauf, Standard-Branch, umbenannte Treatments beim Fabrary-Import.
+
 ## 2.10.2 – 11.12.2026
 
 ### Geändert
