@@ -111,7 +111,8 @@ Ready for dev, Changes requested, In progress, In review, Done, Closed. Remote h
 - Versionsschema **Major.Minor.Release** (dreistellig seit 2.4.0, z. B. `2.4.0`).
 - `release/<Major.Minor.0>` von `develop`. **Erst dort** Versionsnummer (`VERSION`,
   `FCT.VERSION` in `app/core.js`, alle `?v=` in `index.html` und `doku.html`, README-Titel)
-  und Release Notes (`src/FabCollectionTool2/RELEASE-NOTES.md`).
+  und Release Notes: ausführlich in `src/FabCollectionTool2/RELEASE-NOTES.md`, dazu eine
+  Kurzfassung in der `readme.md` im Hauptordner. Das gilt auch für Hotfixes.
 - Vorher prüfen: Stammdaten-Stand gegen den letzten Branch von the-fab-cube
   (`reference/README.md`).
 - Jede Korrektur auf dem Release-Branch erhöht die dritte Stelle (2.4.0 → 2.4.1).

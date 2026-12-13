@@ -13,6 +13,57 @@ Kurzfassung je veröffentlichter Version, neueste zuerst. Ausführlich mit allen
 [`src/FabCollectionTool2/RELEASE-NOTES.md`](src/FabCollectionTool2/RELEASE-NOTES.md).
 Die Nummern in Klammern sind die Issues.
 
+### 2.11.1 – 13.12.2026
+- Korrigiert: **Geänderte Dateien haben immer Vorrang.** Ein älterer Stand aus dem Browser
+  überschreibt keine Datei mehr, die außerhalb der App geändert wurde. Verglichen wird beim
+  Start, bei der Rückkehr ins Fenster und vor jedem Speichern.
+- Hast du gleichzeitig in der App etwas geändert, gilt die Datei; dein Stand liegt als
+  `collection-konflikt-<Zeit>.csv` im Arbeitsordner.
+
+### 2.11.0 – 13.12.2026
+- **Neu: Cardmarket-Verkauf austragen** (#116). Den kopierten Text der Verkaufsseite einfügen,
+  Vorschau prüfen, austragen. Ein doppelt eingefügter Verkauf wird erkannt, *Rückgängig* im
+  Protokoll nimmt ihn zurück.
+- Stammdaten kommen aus dem neuesten Branch von the-fab-cube statt aus `develop` (jetzt
+  `outbreak` auf `f30ed31` vom 30.11.2026): 12.196 statt 11.243 Drucke, darunter IAR, AMA, SAT
+  und SBW.
+- Fabrary-Zuordnung neu; der Import aus Fabrary trägt das Treatment der Stammdaten ein.
+
+### 2.10.2 – 11.12.2026
+- **Meldungen und Protokoll zählen nur Neues** (#109): Eine Zahl am Reiter statt Aufklappen;
+  sie ist rot, wenn ein Fehler dabei ist.
+- Stammdaten: the-fab-cube `develop` auf `cd479c9` vom 30.11.2026, neu ist *Armory Deck –
+  Dr. Mortimer* (AMO) (#112).
+
+### 2.10.1 – 28.10.2026
+- Cardmarket-Preise auch für neue Sets aus den Vorschau-Branches von the-fab-cube, z. B. *Usurp
+  the Shadow Throne* (IAR) (#103).
+
+### 2.10.0 – 28.10.2026
+- **Neu: Wert der Sammlung mit Cardmarket-Preisen** (#93, #94, #95): Spalten *Wert*, *↓ Preis*
+  und *↑ Preis*, Summe in der Statuszeile. Die Preisliste lädst du selbst bei Cardmarket
+  herunter; die Preise bleiben auf deinem Rechner (`cardmarket-prices.json` im Arbeitsordner).
+- Die Zuordnung zu den Cardmarket-Produkten lässt sich je Karte prüfen und korrigieren.
+- Stammdaten: the-fab-cube `develop` auf `b121866` vom 16.10.2026 (#99).
+
+### 2.9.1 – 04.10.2026
+Enthält auch 2.9.0, das nicht einzeln veröffentlicht wurde.
+- **Neu: Dialog „Neue Zeile einfügen“** (#82) mit Werten aus den Stammdaten, Auswahl der
+  Variante und wählbaren Werten aus der Zeile darüber.
+- **Mengen mit einem Klick** (#78): − und + erscheinen beim Überfahren der Zelle. Eingeklappte
+  Rechenspalten zeigen *Have (total)* (#80).
+- **Bearbeiten vereinfacht** (#79): Zellen nur noch im Editiermodus, ganze Zeilen über den
+  Stift. Mengen und Notiz bleiben immer bearbeitbar.
+- „Exklusiv“ mit ✓ und Auswahlfilter (#76); `Peculiarity` steht weiter hinten (#77), auch in
+  `collection.csv`. Bestehende Bestände werden weiter gelesen.
+
+### 2.8.0 – 03.10.2026
+- **Neu: Zusammengelegte Spalten** (#69, #72): Talent, Class, Type, Subtype und Name mit
+  Übersetzung stehen in je einer Zelle; die Tabelle wird deutlich schmaler. `collection.csv`
+  ändert sich nicht.
+- **„Sets anzeigen“ statt „Sets aufnehmen“** (#67): reine Ansicht, ändert die Bestandsdatei nie.
+  Auch Sets mit eigenen Karten lassen sich ausblenden.
+
 ### 2.7.0 – 03.10.2026
 - **Detailspalten nach hinten** (#62): `Edition`, `Language`, `First In` und „Exklusiv“ stehen
   hinter *Left (total)*; Mengen und *Have / Need / Left* sind ohne Scrollen im Bild.
