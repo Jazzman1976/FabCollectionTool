@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>FabCollectionTool – Dokumentation</title>
-    <link rel="stylesheet" href="app/style.css?v=2.11.0">
+    <link rel="stylesheet" href="app/style.css?v=2.11.1">
     <!-- Design (Auto, Hell, Dunkel) before the first paint, so that nothing flashes -->
     <script>
         try {
@@ -1084,9 +1084,20 @@
             <li><strong>Kopie im Browser:</strong> Nach jedem Laden, Speichern und jeder
                 Änderung legt die Anwendung eine Kopie des Bestands (und seines Protokolls) im
                 Browser ab. Beim nächsten Start ist der Bestand dadurch sofort da – auch mit
-                Änderungen, die noch nicht gespeichert waren. Die Datei bleibt das Original:
-                wurde sie inzwischen woanders geändert, gilt die Datei; nur wenn die Kopie
-                eigene ungespeicherte Änderungen hat, fragt die Anwendung.</li>
+                Änderungen, die noch nicht gespeichert waren, oder wenn die Datei gerade nicht
+                erreichbar ist.</li>
+            <li><strong>Die Dateien haben immer Vorrang.</strong> Das gilt für Bestand, Protokoll
+                und Konfiguration. Hast du sie außerhalb der Anwendung geändert (z. B. in einem
+                anderen Programm, auf einem anderen Gerät oder in einem anderen Tab), lädt die
+                Anwendung sie neu: beim Start, sobald du in ihr Fenster zurückkehrst, und
+                spätestens vor dem nächsten Speichern. Eine ältere Kopie im Browser
+                überschreibt nie eine neuere Datei.</li>
+            <li><strong>Änderungen auf beiden Seiten:</strong> Auch dann gilt die Datei. Deine
+                noch nicht gespeicherten Änderungen legt die Anwendung als
+                <code>collection-konflikt-JJJJMMTT-HHMMSS.csv</code> in den Arbeitsordner, und
+                ein gelber Hinweis nennt sie. Ohne Arbeitsordner bietet der Hinweis an, deinen
+                Stand zu speichern. Ist die Datei nicht lesbar, schreibt die Anwendung nichts
+                und meldet es.</li>
             <li><strong>Kopie vergessen</strong> im gelben Hinweis löscht die Kopie; beim
                 nächsten Start ist die Anwendung dann leer.</li>
             <li>Die Kopie ist kein Backup: Browserdaten löschen entfernt sie. Für ein Backup in

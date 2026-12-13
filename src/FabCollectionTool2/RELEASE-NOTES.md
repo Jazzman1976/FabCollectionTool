@@ -6,6 +6,28 @@ die nie genutzt wurde). Eine neue Version entsteht als Branch `release/<Version>
 (z. B. 2.4.0 → 2.4.1). Nach dem Test wird der Branch nach `main` gemergt (Veröffentlichung als
 GitHub Page, Tag) und danach zurück nach `develop`.
 
+## 2.11.1 – 13.12.2026
+
+### Korrigiert
+- **Geänderte Dateien haben immer Vorrang.** Hattest du Bestand oder Konfiguration außerhalb der
+  Anwendung geändert, konnte ein älterer Stand aus dem Browser sie wieder überschreiben.
+  - Die Anwendung vergleicht jetzt beim Start, bei der Rückkehr in ihr Fenster und vor jedem
+    Speichern mit den Dateien. Sind sie neuer, lädt sie die Dateien neu. Der Dialog „Datei wurde
+    außerhalb geändert“ entfällt.
+  - Hast du gleichzeitig in der Anwendung etwas geändert, gilt trotzdem die Datei. Dein Stand
+    liegt dann als `collection-konflikt-<Zeit>.csv` im Arbeitsordner, und ein Hinweis nennt die
+    Änderungen.
+  - Eine nicht lesbare Datei wird nicht überschrieben.
+  - Die Kopie im Browser bleibt als Sicherheit, z. B. für Änderungen, die noch nicht gespeichert
+    waren.
+- Neue Stammdaten füllen beim Laden leere Felder (z. B. „First In“). Das galt bisher als eigene
+  Änderung und löste das Überschreiben aus.
+- Nach dem Start kommen auch Protokoll und Konfiguration aus den Dateien. Die Warnung bei einem
+  doppelten Cardmarket-Verkauf kennt damit auch Einträge aus einer anderen Sitzung.
+
+### Entwicklung
+- Neue Datei `app/file-sync.js`, dazu Prüfungen im Selbsttest.
+
 ## 2.11.0 – 13.12.2026
 
 ### Neu

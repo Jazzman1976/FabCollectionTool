@@ -1,4 +1,4 @@
-# FabCollectionTool 2.11.0
+# FabCollectionTool 2.11.1
 
 Verwaltung einer Flesh-and-Blood-Kartensammlung im Browser. Keine Installation, kein Server,
 keine Abhängigkeiten.
@@ -60,8 +60,10 @@ ohne Internet gelten die mitgelieferten in `reference/`.
   1 MB), Cardmarket-Preise `cardmarket-prices.json` (für alle Bestände im Ordner). Eine
   Browser-Erlaubnis für den Ordner deckt alle Dateien ab.
 - **Browser** (IndexedDB): eine Kopie des letzten Bestands mit Protokoll, die Verweise auf Datei
-  und Ordner, die Autosave-Entscheidung und die letzten 2.000 Diagnose-Einträge. Die Datei
-  bleibt das Original.
+  und Ordner, die Autosave-Entscheidung und die letzten 2.000 Diagnose-Einträge. Die
+  Kopie ist nur Fallback: Wurde eine Datei außerhalb der App geändert, gilt immer die Datei
+  (`app/file-sync.js`). Verglichen wird beim Start, bei der Rückkehr ins Fenster und vor jedem
+  Schreiben; eigene ungespeicherte Änderungen landen dann in `<name>-konflikt-<zeit>.csv`.
 - **Browser** (localStorage): nur Ansichtseinstellungen (Design, Spalten, eingeklappter
   Rechenblock, Branch der Stammdaten, Schrift, Gliederung, Tutorial/Assistent gesehen) und je
   Bestand die aufgeklappten Gruppen, die Position und den Zellcursor.
@@ -189,7 +191,7 @@ in `index.html`: `core.js` (Namensraum, Hilfen), `log.js` (Diagnose-Log), `notic
 (Hinweisbereich), `settings.js`, `reference/*.js` (Stammdaten), `csv.js`,
 `reference-transform.js` (Umwandlung, Branch-URL, Bild-URLs), `model.js` (Bestand,
 Stammdatenabgleich, Berechnung),
-`changelog.js`, `storage.js` (Dateien, Arbeitsordner, IndexedDB), `diagnosis.js` (Log-Datei
+`file-sync.js` (Vorrang geänderter Dateien), `changelog.js`, `storage.js` (Dateien, Arbeitsordner, IndexedDB), `diagnosis.js` (Log-Datei
 mit Rotation), `grid-filter.js`, `card-image.js` (Kartenbilder) und `grid.js` (Tabelle),
 Importe/Exporte, `fabrary-map.js` (Fabrary-Zuordnung und Abgleich), `cardmarket-map.js`
 (Cardmarket-Zuordnung: Schlüssel, Regeln des Build-Werkzeugs), `cardmarket-prices.js`
@@ -215,7 +217,7 @@ Für Entwickler; Node.js 18 oder neuer. Die Anwendung selbst braucht kein Node.j
   Gruppen, Änderungsprotokoll, Erscheinungsdaten, Lückenfüllung, Übernehmen ohne Änderung
   des Bestands, Wertelisten, Platzhalter, Sets anzeigen und ausblenden, Playset, bearbeitbare Zellen,
   Grenzen von Protokoll und Diagnose-Log, Spaltenreihenfolge, Kartenbilder, Branch-URL,
-  Zeilenlänge):
+  Vorrang geänderter Dateien, Zeilenlänge):
   `node tools/selftest.mjs <altes.ods> <fabrary-export.csv> [Ordner mit Quell-CSVs]
   [--fabrary-current <aktueller Fabrary-Export.csv>]`. Die GitHub Action ruft ihn mit
   `docs/example.ods` und `docs/Fabrary Export Beispiel.csv` auf. Zusätzlich wird die
