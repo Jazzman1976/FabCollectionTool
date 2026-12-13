@@ -33,12 +33,14 @@ if (currentFile) console.log(`INFO current Fabrary export: ${currentFile}`);
 
 // Load all logic scripts. Node.js 18 cannot inflate raw deflate data via
 // DecompressionStream, so the ODS reader gets a zlib based replacement here.
+let fetchAnswer = null; // stands in for the internet where a check needs it
 const FCT = loadApp({
     withReference: true,
+    globals: { AbortController, fetch: (url) => fetchAnswer(url) },
     extra: ['app/model.js', 'app/changelog.js', 'app/import-ods.js', 'app/import-fabrary.js',
         'app/fabrary-map.js', 'app/export-fabrary.js', 'app/export-cardmarket.js',
         'reference/cardmarket-map.js', 'app/cardmarket-map.js', 'app/cardmarket-prices.js',
-        'app/cardmarket-sale.js']
+        'app/cardmarket-sale.js', 'app/reference-update.js']
 });
 FCT.importOds.inflateRaw = async (bytes) => new Uint8Array(zlib.inflateRawSync(bytes));
 FCT.reference.install(FCT.DATA, FCT.DATA.info);
@@ -162,11 +164,28 @@ check('Fabrary import', imported.collection && imported.collection.rows.length >
         FCT.exportFabrary.exportFabrary(again.collection).text === first);
 }
 
+// Import of renamed treatments: Fabrary's name is read backwards through the mapping, so the row
+// gets the variant the reference data know and reaches the export again (2.11.0).
+{
+    const fab = FCT.exportFabrary;
+    const row = fab.baseRows().find((r) => r.identity[4] === 'EVO250' && !r.identity[6]);
+    const named = FCT.fabraryMap.apply(row).identity;
+    const text = [fab.HEADER.join(','), [...named, '4', '', '', '0', ''].map((v) => `"${v}"`)
+        .join(',')].join('\n');
+    const collection = FCT.importFabrary.importFabrary(text).collection;
+    const back = fab.exportFabrary(collection);
+    check('Fabrary import reads renamed treatments backwards',
+        named[7] === 'Alternate Art' && collection.rows[0]['Art Treatment'] === row.art &&
+        collection.rows[0].ST === '4' && back.skipped === 0, JSON.stringify(named));
+}
+
 /*
  * Fabrary mapping against a current Fabrary export (issue #17, addendum; only with a current
  * export, see the head of this file): with the shipped mapping every row of the export is
  * written exactly as in that export, except the printings Fabrary does not know; its
- * quantities arrive, and the comparison finds nothing left to map.
+ * quantities arrive, and the comparison finds nothing left to map. Name and pitch are not
+ * compared: the mapping leaves them as the reference data have them, and for a few cards
+ * Fabrary sees them differently (e.g. GEM207 and GEM208 the other way round).
  */
 if (!currentFile) {
     console.log('SKIP Fabrary mapping against a current Fabrary export ' +
@@ -176,28 +195,32 @@ if (!currentFile) {
     const fab = FCT.exportFabrary;
     const fabraryText = fs.readFileSync(currentFile, 'utf8');
     const fabraryRecords = FCT.csv.parse(fabraryText).slice(1);
-    const known = new Set(fabraryRecords.map((r) => r.slice(0, 8).join('|')));
+    const rowId = (r) => [r[0], ...r.slice(3, 8)].join('|');
+    const known = new Set(fabraryRecords.map(rowId));
+    // Card numbers where Fabrary has one row for two variants; nothing can be mapped there.
+    const shared = ['MST158', 'XXX012'];
     const rows = fab.baseRows();
     const result = map.compare(rows, fabraryText);
     const absent = new Set(result.notInFabrary.map((row) => row.identity.slice(4, 7).join('|')));
 
     const collection = FCT.importFabrary.importFabrary(fabraryText).collection;
     const records = FCT.csv.parse(fab.exportFabrary(collection).text).slice(1);
-    const other = records.filter((r) => !known.has(r.slice(0, 8).join('|')) &&
+    const other = records.filter((r) => !known.has(rowId(r)) && !shared.includes(r[4]) &&
         !absent.has(r.slice(4, 7).join('|')));
-    const exported = new Map(records.map((r) => [r.slice(0, 8).join('|'), r[8]]));
+    const exported = new Map(records.map((r) => [rowId(r), r[8]]));
     // Printings the reference data does not know (e.g. sets of other branches) are skipped.
     const numbers = new Set(records.map((r) => r[4]));
     const lost = fabraryRecords.filter((r) => Number(r[8]) > 0 && numbers.has(r[4]) &&
-        exported.get(r.slice(0, 8).join('|')) !== r[8]);
+        exported.get(rowId(r)) !== r[8]);
     const cards = ['ANQ006', 'FAB375', 'LGS427', 'CRU009', 'SUP208', 'PEN165'];
     const reached = cards.every((id) => records.filter((r) => r[4] === id)
-        .every((r) => known.has(r.slice(0, 8).join('|'))));
+        .every((r) => known.has(rowId(r))));
     check("Fabrary mapping meets Fabrary's export", !other.length && !lost.length && reached,
         `${records.length} rows, ${other.length} unlike Fabrary, ${absent.size} not in ` +
             `Fabrary, ${lost.length} quantities lost, ${cards.join(' ')}: ${reached}`);
     check('Fabrary comparison with the shipped mapping',
-        !result.sets.length && !result.variants.length && !result.unclear.length,
+        !result.sets.length && !result.variants.length &&
+            result.unclear.every((u) => shared.includes(u.row.identity[4])),
         `${result.matched} found, ${result.sets.length} sets, ${result.variants.length} ` +
             `variants, ${result.unclear.length} unclear`);
 }
@@ -965,13 +988,41 @@ if (!currentFile) {
         `1HP001: ${rhinar.length} printings in ${sets.size} sets, newest first ${newestFirst}`);
 }
 
-// Branch of the reference data (2.0.4.0): the source URL follows the chosen branch.
+// Branch of the reference data (2.0.4.0): the source URL follows the chosen branch. The default
+// is the branch of the shipped data; who chose an earlier default moves on with it (2.11.0).
 {
     const t = FCT.referenceTransform;
-    const ok = t.sourceBase().endsWith('/flesh-and-blood-cards/develop/csvs/english/') &&
+    const branch = FCT.DATA.info.branch;
+    const ok = t.defaultBranch() === branch &&
+        t.sourceBase().endsWith(`/flesh-and-blood-cards/${branch}/csvs/english/`) &&
         t.sourceBase('usurp-the-shadow-throne')
             .endsWith('/flesh-and-blood-cards/usurp-the-shadow-throne/csvs/english/');
     check('Reference branch URL', ok);
+    const u = FCT.referenceUpdate;
+    check('Reference branch: choice and default', u.branchFor('', '') === branch &&
+        u.branchFor('develop', '') === branch && u.branchFor('old-set', 'old-set') === branch &&
+        u.branchFor('develop', 'old-set') === 'develop' &&
+        u.branchFor('new-set', '') === 'new-set');
+
+    // A default branch that was merged and deleted gives way to develop; other errors and
+    // branches chosen by the user do not.
+    const loaded = [];
+    const answer = (status, merged) => async (url) => {
+        const name = /cards\/([^/]+)\/csvs/.exec(url);
+        if (!name) return { ok: false };
+        loaded.push(name[1]);
+        if (name[1] !== merged) return { ok: false, status, text: async () => '' };
+        throw new Error('reached');
+    };
+    const outcome = async (status, name) => {
+        loaded.length = 0;
+        fetchAnswer = answer(status, 'develop');
+        const message = await u.run(name).then(() => '', (e) => e.message);
+        return `${[...new Set(loaded)].join('>')} ${/reached/.test(message)}`;
+    };
+    const gone = [await outcome(404), await outcome(500), await outcome(404, 'old-set')];
+    check('Reference branch: merged default gives way to develop', branch === 'develop' ||
+        gone.join() === `${branch}>develop true,${branch} false,old-set false`, gone.join());
 }
 
 // New row below another (issue #82): the next card number keeps its digits; only the ticked

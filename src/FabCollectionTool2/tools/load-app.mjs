@@ -25,9 +25,11 @@ const LOGIC_SCRIPTS = [
 ];
 
 // Creates a sandbox with a minimal "window", runs the scripts and returns the FCT namespace.
-// withReference also loads the shipped reference data; extra lists further app scripts.
+// withReference also loads the shipped reference data; extra lists further app scripts;
+// globals are further names of the browser the scripts use (e.g. fetch).
 export function loadApp(options = {}) {
-    const sandbox = { console, TextDecoder, TextEncoder, setTimeout, clearTimeout };
+    const sandbox = { console, TextDecoder, TextEncoder, setTimeout, clearTimeout,
+        ...options.globals };
     sandbox.window = sandbox;
     vm.createContext(sandbox);
 

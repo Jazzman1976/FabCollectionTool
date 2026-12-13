@@ -4487,9 +4487,11 @@ FCT.app = (function () {
         } else {
             text = 'mitgeliefert, ' + date + (r.error ? ' (online nicht verfügbar)' : '');
         }
-        // Data of another branch than the default one are a preview and marked as such.
-        var preview = r.online && info.branch && info.branch !== DEFAULT_BRANCH;
-        if (preview) text = info.branch + ' (Vorschau), ' + text;
+        // The branch is named unless it is the default one; new sets in branches of their own
+        // are a preview and marked as such.
+        var other = r.online && info.branch && info.branch !== DEFAULT_BRANCH;
+        var preview = other && isPreview(info.branch);
+        if (other) text = info.branch + (preview ? ' (Vorschau), ' : ', ') + text;
         $('reference-status').textContent = text;
         $('reference-status').className = 'badge' + (preview ? ' warn' : r.online ? ' ok'
             : r.error ? ' warn' : '');
@@ -4501,7 +4503,7 @@ FCT.app = (function () {
     }
 
     // Meaning of the colours of the reference data status (feedback on 2.0.5.0).
-    var BADGE_LEGEND = 'Farben: grün = online geladen, Standard-Branch (aktuell) · orange = ' +
+    var BADGE_LEGEND = 'Farben: grün = online geladen (aktuell) · orange = ' +
         'Vorschau-Branch, oder online nicht erreichbar (es gelten die mitgelieferten Daten) · ' +
         'grau = mitgelieferte Daten oder wird gerade geladen.';
 
@@ -4513,13 +4515,20 @@ FCT.app = (function () {
 
     /*
      * Branch of the card data set (feedback on 2.0.3.0): new sets appear in branches of their
-     * own first (e.g. "usurp-the-shadow-throne"). The choice is remembered; the shipped data
-     * are always "develop".
+     * own first (e.g. "usurp-the-shadow-throne"). The default is the branch the shipped data
+     * come from. The choice is remembered together with the default of that time, so that the
+     * default stays the default when a new version ships another branch.
      */
-    var DEFAULT_BRANCH = FCT.referenceTransform.SOURCE_BRANCH;
+    var DEFAULT_BRANCH = FCT.referenceTransform.defaultBranch();
 
     function referenceBranch() {
-        return settings.get('referenceBranch', DEFAULT_BRANCH);
+        return FCT.referenceUpdate.branchFor(settings.get('referenceBranch', ''),
+            settings.get('referenceDefault', ''));
+    }
+
+    // True for a branch with sets that are not merged yet, other than the default one.
+    function isPreview(branch) {
+        return [DEFAULT_BRANCH, FCT.referenceTransform.BASE_BRANCH, 'main'].indexOf(branch) < 0;
     }
 
     // Fills the branch list from GitHub; without internet the known ones are offered.
@@ -4546,6 +4555,7 @@ FCT.app = (function () {
 
     function chooseBranch(branch) {
         settings.set('referenceBranch', branch);
+        settings.set('referenceDefault', DEFAULT_BRANCH);
         FCT.log.info('reference', 'Branch gewählt', branch);
         FCT.notices.clear('branch');
         return updateReference(true);
@@ -4587,8 +4597,8 @@ FCT.app = (function () {
             if (manual) {
                 var count = differingRows().length;
                 var more = result.data.printings.length - printingsBefore;
-                showMessage('Stammdaten aktualisiert', 'Branch ' + branch + ': ' + (added.length
-                    ? added.length + ' neue Sets (' + added.map(function (s) {
+                showMessage('Stammdaten aktualisiert', 'Branch ' + result.info.branch + ': ' +
+                    (added.length ? added.length + ' neue Sets (' + added.map(function (s) {
                         return s[1];
                     }).join(', ') + '), ' : '') + (more ? (more > 0 ? '+' : '') + more +
                     ' Varianten gegenüber vorher, ' : '') + result.data.sets.length + ' Sets, ' +
@@ -4738,7 +4748,7 @@ FCT.app = (function () {
         var lines = [
             ['Herkunft', r.online ? 'online geladen' : 'mitgeliefert (im Repository)'],
             ['Quelle', (info.source || '') + ', Branch ' + (info.branch || DEFAULT_BRANCH) +
-                (info.branch && info.branch !== DEFAULT_BRANCH ? ' (Vorschau)' : '')],
+                (info.branch && isPreview(info.branch) ? ' (Vorschau)' : '')],
             ['Stand (Commit)', (info.commitDate || 'unbekannt') + ' ' +
                 String(info.commit || '').slice(0, 10)],
             ['Geladen', info.loadedAt ? info.loadedAt.toLocaleString('de-DE')

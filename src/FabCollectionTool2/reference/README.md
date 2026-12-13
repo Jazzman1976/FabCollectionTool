@@ -15,11 +15,11 @@ dürfen länger als 100 Zeichen sein; die Zeilenlängen-Regel gilt für handgesc
 | `cardmarket-map.js` | Cardmarket-Zuordnung: `expansions` (Cardmarket-Expansion → `[Set-Code, Edition, Status]`) und `printings` (Schlüssel `Kartennummer\|Edition\|Foiling\|Art Treatment` → `[Cardmarket-Produkt-ID, Status]`) | `tools/build-cardmarket-map.mjs` aus dem öffentlichen Produktkatalog und der Preisliste von Cardmarket (nie im Repository) |
 | `vocab.js` | Wertelisten und Code-Tabellen | von Hand gepflegt |
 
-**Aktueller Stand:** the-fab-cube/flesh-and-blood-cards, Branch `develop`, Commit
-`cd479c9876a97bed142e4963ce7f84e747f3c976` vom 30.11.2026; erzeugt am 11.12.2026.
+**Aktueller Stand:** the-fab-cube/flesh-and-blood-cards, Branch `outbreak`, Commit
+`f30ed316a87721f16cdbf6c4dda539290d362f2d` vom 30.11.2026; erzeugt am 13.12.2026.
 
 Die Anwendung lädt `set.csv`, `set-printing.csv`, `card.csv` und `card-printing.csv` beim Start
-zusätzlich online (aus dem in der App gewählten Branch, Standard `develop`) und verwendet sie, wenn das gelingt. Die mitgelieferten Dateien sind der Rückfall ohne Internet.
+zusätzlich online (aus dem in der App gewählten Branch; Standard ist der Branch aus `info.js`) und verwendet sie, wenn das gelingt. Die mitgelieferten Dateien sind der Rückfall ohne Internet.
 Beide Wege nutzen dieselbe Umwandlung (`app/reference-transform.js`).
 
 ## Erneuern
@@ -27,14 +27,21 @@ Beide Wege nutzen dieselbe Umwandlung (`app/reference-transform.js`).
 the-fab-cube ist die Quelle der Wahrheit; auch der Fabrary-Export entsteht allein aus diesen
 Daten (Issue #17), ein Fabrary-Export wird dafür nicht gebraucht.
 
-**Wann:** vor jedem Release. Liegt der Commit oben hinter dem aktuellen Commit von
-the-fab-cube `develop`, werden die Dateien auf einem Feature-Branch erneuert und per PR nach
-`develop` gebracht, damit sie vor dem Release mitgetestet werden.
+**Woraus:** aus dem **letzten Branch** von the-fab-cube, nicht aus `develop`. the-fab-cube
+übernimmt die Branches neuer Sets erst Monate später nach `develop`; die Branches bauen aber
+aufeinander auf. Der letzte ist der, der alle anderen enthält – zu prüfen mit
+`gh api repos/the-fab-cube/flesh-and-blood-cards/compare/<anderer>...<branch>` (`behind_by` ist
+0), nicht am Datum. Enthält keiner alle anderen: nachfragen, nicht mischen. Der Branch wird mit
+`info.js` zum Standard der App; gibt es ihn später nicht mehr, lädt sie `develop`.
+
+**Wann:** vor jedem Release. Liegt der Commit oben hinter dem aktuellen Commit des letzten
+Branches oder gibt es einen neueren, werden die Dateien auf einem Feature-Branch erneuert und
+per PR nach `develop` (dieses Repositorys) gebracht, damit sie vor dem Release mitgetestet werden.
 
 1. Die vier Quelldateien aus `csvs/english/` des Datensatzes in einen Ordner **außerhalb** des
    Repositorys laden.
 2. Im Ordner `src/FabCollectionTool2` ausführen:
-   `node tools/build-reference.mjs <Quellordner> <Commit> <Datum>`
+   `node tools/build-reference.mjs <Quellordner> <Commit> <Datum> <Branch>`
 3. Mit `node tools/selftest.mjs … <Quellordner>` prüfen und den Stand oben in dieser Datei
    anpassen.
 
@@ -56,6 +63,10 @@ wurden.
    automatisch, eine andere per `--fabrary-current`): „Fabrary mapping meets Fabrary's
    export“ und „Fabrary comparison with the shipped mapping“ müssen grün sein.
 
+Der Import aus Fabrary liest dieselbe Zuordnung rückwärts: Er trägt das Treatment der Stammdaten
+ein, nicht Fabrarys Namen. Für MST158 und XXX012 hat Fabrary nur eine Zeile für zwei Varianten;
+das lässt sich nicht zuordnen (Ausnahme im Selbsttest).
+
 ### Cardmarket-Zuordnung erneuern
 
 Cardmarket führt Karten nur mit Name und Expansion, ohne Kartennummer und Variante.
@@ -70,12 +81,13 @@ Korrekturen aus der App übernommen werden sollen.
    Das Skript lädt Katalog und Preisliste selbst von Cardmarket (nur gelesen, nie
    gespeichert). Eigene Dateien gehen mit `--catalogue <datei>` und `--prices <datei>`.
    **Branches von the-fab-cube** (Issue #103): Neue Sets stehen dort lange in eigenen
-   Branches (z. B. `usurp-the-shadow-throne`), bevor sie nach `develop` kommen; in der App
-   kann man diese Branches bei den Stammdaten wählen. Das Skript lädt deshalb zusätzlich alle
-   Branches außer `develop` und `main` und nimmt ein Set aus dem Branch mit den meisten
+   Branches, bevor sie nach `develop` kommen; in der App kann man diese Branches bei den
+   Stammdaten wählen. Das Skript lädt deshalb zusätzlich alle Branches außer dem der
+   mitgelieferten Stammdaten und `main` und nimmt ein Set aus dem Branch mit den meisten
    Drucken davon, wenn das mehr sind als in den mitgelieferten Stammdaten. Die Schlüssel sind
    in allen Branches gleich, die Preise erscheinen also, sobald der Branch gewählt ist.
-   `--branches <a,b>` lädt nur diese Branches, `--no-branches` keinen (nur `develop`).
+   `--branches <a,b>` lädt nur diese Branches, `--no-branches` keinen (nur die
+   mitgelieferten Stammdaten).
    Welche Sets aus welchem Branch kommen, steht im Bericht und im Kopf von
    `cardmarket-map.js`.
 2. Korrekturen aus der App übernehmen: `--local <Arbeitsordner>/cardmarket-prices.json`. Das
