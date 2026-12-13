@@ -5,6 +5,10 @@
  * foilings side by side. Rows are therefore grouped by card number (Set number), Edition,
  * Treatment and card name (double-faced cards share one card number), and the foilings are
  * summed up into ST / RF / CF / GF. Rows without quantity are ignored.
+ *
+ * Fabrary names some treatments differently from the reference data (see fabrary-map.js). The
+ * import reads them backwards, so that a row gets the variant the reference data know; taken
+ * over as they are, the export would later skip these rows as unknown.
  */
 FCT.importFabrary = (function () {
     var REQUIRED = ['Name', 'Pitch', 'Set', 'Set number', 'Edition', 'Foiling', 'Treatment',
@@ -32,6 +36,8 @@ FCT.importFabrary = (function () {
             columnByFoiling[vocab.fabraryFoilings[column]] = column;
         });
 
+        // Treatment of the reference data for each row of Fabrary that the mapping names.
+        var arts = treatments();
         var collection = model.create();
         var byKey = new Map();
         var seen = new Set();
@@ -67,11 +73,14 @@ FCT.importFabrary = (function () {
             withQuantity++;
 
             // Find or create the collection row for this printing variant.
-            var key = [source['Set number'], source.Edition, source.Treatment,
+            var known = arts.get(variantOf(source['Set number'], source.Edition,
+                source.Foiling, source.Treatment, source.Identifier));
+            var art = known == null ? source.Treatment : known;
+            var key = [source['Set number'], source.Edition, art,
                 util.fold(source.Name)].join('|');
             var row = byKey.get(key);
             if (!row) {
-                row = newRowFromFabrary(source);
+                row = newRowFromFabrary(source, art);
                 byKey.set(key, row);
                 collection.rows.push(row);
             }
@@ -92,13 +101,28 @@ FCT.importFabrary = (function () {
         return { collection: collection, report: report };
     }
 
+    function variantOf(number, edition, foiling, treatment, identifier) {
+        return [number, edition, foiling, treatment, identifier].join('|');
+    }
+
+    // Fabrary's name of every variant -> its treatment in the reference data.
+    function treatments() {
+        var result = new Map();
+        FCT.exportFabrary.baseRows().forEach(function (row) {
+            var named = FCT.fabraryMap.apply(row).identity;
+            var key = variantOf(named[4], named[5], named[6], named[7], named[0]);
+            if (!result.has(key)) result.set(key, row.art);
+        });
+        return result;
+    }
+
     // Creates a collection row from a Fabrary row, completed from the reference data.
-    function newRowFromFabrary(source) {
+    function newRowFromFabrary(source, art) {
         var model = FCT.model;
         var id = source['Set number'];
         var printings = FCT.reference.printings(id);
         var match = printings.filter(function (p) {
-            return p.edition === source.Edition && p.art === source.Treatment;
+            return p.edition === source.Edition && p.art === art;
         })[0] || printings[0];
 
         return model.newRow({
@@ -108,7 +132,7 @@ FCT.importFabrary = (function () {
             Rarity: match ? match.rarity : '',
             Name: source.Name,
             Pitch: source.Pitch,
-            'Art Treatment': source.Treatment,
+            'Art Treatment': art,
             Playset: String(model.defaultPlayset(match ? match.card : ''))
         });
     }

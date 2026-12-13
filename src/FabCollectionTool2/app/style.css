@@ -1643,6 +1643,47 @@ table.row-form select:disabled {
 .cardmarket-row table.row-form td.num {
     text-align: right;
 }
+/* Cardmarket sale (issue #116): text field, earlier sale and preview. */
+.sale-dialog textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    padding: 4px 6px;
+    border: 1px solid var(--line);
+    background: var(--input);
+    color: var(--fg);
+    resize: vertical;
+}
+.sale-dialog p.warn:empty {
+    display: none;
+}
+.sale-dialog .sale-earlier {
+    margin-bottom: 8px;
+    padding: 4px 8px;
+    border-left: 3px solid var(--stale);
+}
+.sale-dialog .sale-earlier p {
+    margin: 4px 0;
+}
+.sale-dialog .sale-earlier ul {
+    max-height: 20vh;
+    overflow: auto;
+    margin: 4px 0;
+    padding-left: 1.4em;
+}
+.sale-dialog .num {
+    text-align: right;
+    white-space: nowrap;
+}
+.sale-dialog .what {
+    color: var(--muted);
+}
+.sale-dialog .what.warn {
+    color: var(--stale);
+}
+.sale-dialog .sale-status {
+    font-weight: 600;
+}
 /* Cells with details behind them (Wert, ↓ Preis, ↑ Preis) look like the other clickable
    things of the app: accent colour, underlined under the mouse. */
 .grid td.value-cell {

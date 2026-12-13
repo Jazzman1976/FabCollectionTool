@@ -88,7 +88,7 @@ async function branchNames(transform) {
         '/branches?per_page=100');
     if (!response.ok) throw new Error(`Branches: HTTP ${response.status}`);
     return (await response.json()).map((b) => b.name)
-        .filter((b) => b !== transform.SOURCE_BRANCH && b !== 'main');
+        .filter((b) => b !== transform.defaultBranch() && b !== 'main');
 }
 
 // Load the app with the reference data and the mapping shipped so far (if there is one).

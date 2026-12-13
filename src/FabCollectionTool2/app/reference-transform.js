@@ -9,12 +9,19 @@ FCT.referenceTransform = (function () {
 
     // Where the source files live online, and which columns each of them must provide.
     var SOURCE_REPO = 'the-fab-cube/flesh-and-blood-cards';
-    var SOURCE_BRANCH = 'develop';     // default branch; the shipped data come from it
+    // Branch the data set merges its other branches into - months after a set appeared.
+    var BASE_BRANCH = 'develop';
+
+    // Default branch: the one the shipped data come from (see reference/info.js). That is the
+    // latest branch of the data set, which contains all others.
+    function defaultBranch() {
+        return (FCT.DATA.info && FCT.DATA.info.branch) || BASE_BRANCH;
+    }
 
     // Folder of the source files in a branch (new sets appear in branches of their own first).
     function sourceBase(branch) {
         return 'https://raw.githubusercontent.com/' + SOURCE_REPO + '/' +
-            encodeURIComponent(branch || SOURCE_BRANCH) + '/csvs/english/';
+            encodeURIComponent(branch || defaultBranch()) + '/csvs/english/';
     }
     var REQUIRED = {
         set: ['Unique ID', 'Identifier', 'Name'],
@@ -181,7 +188,8 @@ FCT.referenceTransform = (function () {
 
     return {
         SOURCE_REPO: SOURCE_REPO,
-        SOURCE_BRANCH: SOURCE_BRANCH,
+        BASE_BRANCH: BASE_BRANCH,
+        defaultBranch: defaultBranch,
         sourceBase: sourceBase,
         imageUrl: imageUrl,
         FILES: FILES,

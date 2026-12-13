@@ -1,4 +1,4 @@
-# FabCollectionTool 2.10.2
+# FabCollectionTool 2.11.0
 
 Verwaltung einer Flesh-and-Blood-Kartensammlung im Browser. Keine Installation, kein Server,
 keine Abhängigkeiten.
@@ -32,7 +32,7 @@ Was sich je Version geändert hat, steht in [`RELEASE-NOTES.md`](RELEASE-NOTES.m
 
 | Bereich | Funktion |
 |---|---|
-| **Bestand** | *Neu*, *Öffnen*, *Speichern* (Strg+S), *Backup*, *Ordner …* (Arbeitsordner), *Sets anzeigen …* |
+| **Bestand** | *Neu*, *Öffnen*, *Speichern* (Strg+S), *Backup*, *Ordner …* (Arbeitsordner), *Sets anzeigen …*, *Leere Zeilen entfernen …*, *Verkauf austragen …* (kopierte Cardmarket-Verkaufsseite) |
 | **Import / Export** | Import: ODS (die FabCollectionTool-1.0-Tabelle), Fabrary · Export: Fabrary, Cardmarket (Wants-Liste) |
 | **Preise** | Stand der Cardmarket-Preise, *Aktualisieren …* (Preisliste herunterladen und auswählen); Spalten *Wert*, *↓ Preis*, *↑ Preis*, Gesamtwert in der Statuszeile |
 | **Stammdaten** | Branch des Datensatzes, Stand, *Aktualisieren*, *Übernehmen …* (je Karte), *Info* |
@@ -193,7 +193,8 @@ Stammdatenabgleich, Berechnung),
 mit Rotation), `grid-filter.js`, `card-image.js` (Kartenbilder) und `grid.js` (Tabelle),
 Importe/Exporte, `fabrary-map.js` (Fabrary-Zuordnung und Abgleich), `cardmarket-map.js`
 (Cardmarket-Zuordnung: Schlüssel, Regeln des Build-Werkzeugs), `cardmarket-prices.js`
-(Preisdatei, Wert einer Zeile),
+(Preisdatei, Wert einer Zeile), `cardmarket-sale.js` (Verkaufsseite auslesen, Zeilen im
+Bestand finden),
 `reference-update.js`, `tour.js` (Tutorial), `onboarding.js` (Einrichtungs-Assistent),
 `app.js` (Oberfläche).
 
@@ -210,7 +211,7 @@ Für Entwickler; Node.js 18 oder neuer. Die Anwendung selbst braucht kein Node.j
   (siehe `reference/README.md`).
 - `tools/selftest.mjs`: automatische Prüfungen (CSV, ODS-Import, Fabrary-Import/-Export,
   Round-Trip, Fabrary-Zeilen aus den Stammdaten, Fabrary-Zuordnung, Cardmarket-Zuordnung,
-  Typzeilen-Zerlegung, `Overrides`, Stammdatenabgleich,
+  Cardmarket-Verkauf, Typzeilen-Zerlegung, `Overrides`, Stammdatenabgleich,
   Gruppen, Änderungsprotokoll, Erscheinungsdaten, Lückenfüllung, Übernehmen ohne Änderung
   des Bestands, Wertelisten, Platzhalter, Sets anzeigen und ausblenden, Playset, bearbeitbare Zellen,
   Grenzen von Protokoll und Diagnose-Log, Spaltenreihenfolge, Kartenbilder, Branch-URL,

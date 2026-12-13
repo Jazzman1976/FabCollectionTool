@@ -143,6 +143,10 @@ FCT.fabraryMap = (function () {
         }).filter(Boolean).sort().join(',');
     }
 
+    function hasFullArt(treatment) {
+        return parts(treatment).split(',').indexOf('Full Art') >= 0;
+    }
+
     // Picks the Fabrary row of one export row from the rows with the same number, edition
     // and foiling. Returns { match } or { candidates } if it is not clear.
     function pick(row, candidates) {
@@ -157,7 +161,10 @@ FCT.fabraryMap = (function () {
         if (candidates.length === 1) return { match: candidates[0] };
         var tests = [
             function (c) { return parts(c.Treatment) === parts(row.art); },
-            function (c) { return c.Treatment === row.identity[7]; }
+            function (c) { return c.Treatment === row.identity[7]; },
+            // The two sides of a card share number and foiling; Fabrary marks the side with
+            // the full art, whatever else it calls them.
+            function (c) { return hasFullArt(c.Treatment) === hasFullArt(row.art); }
         ];
         for (var i = 0; i < tests.length; i++) {
             var found = candidates.filter(tests[i]);

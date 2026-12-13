@@ -33,11 +33,14 @@ if (currentFile) console.log(`INFO current Fabrary export: ${currentFile}`);
 
 // Load all logic scripts. Node.js 18 cannot inflate raw deflate data via
 // DecompressionStream, so the ODS reader gets a zlib based replacement here.
+let fetchAnswer = null; // stands in for the internet where a check needs it
 const FCT = loadApp({
     withReference: true,
+    globals: { AbortController, fetch: (url) => fetchAnswer(url) },
     extra: ['app/model.js', 'app/changelog.js', 'app/import-ods.js', 'app/import-fabrary.js',
         'app/fabrary-map.js', 'app/export-fabrary.js', 'app/export-cardmarket.js',
-        'reference/cardmarket-map.js', 'app/cardmarket-map.js', 'app/cardmarket-prices.js']
+        'reference/cardmarket-map.js', 'app/cardmarket-map.js', 'app/cardmarket-prices.js',
+        'app/cardmarket-sale.js', 'app/reference-update.js']
 });
 FCT.importOds.inflateRaw = async (bytes) => new Uint8Array(zlib.inflateRawSync(bytes));
 FCT.reference.install(FCT.DATA, FCT.DATA.info);
@@ -161,11 +164,28 @@ check('Fabrary import', imported.collection && imported.collection.rows.length >
         FCT.exportFabrary.exportFabrary(again.collection).text === first);
 }
 
+// Import of renamed treatments: Fabrary's name is read backwards through the mapping, so the row
+// gets the variant the reference data know and reaches the export again (2.11.0).
+{
+    const fab = FCT.exportFabrary;
+    const row = fab.baseRows().find((r) => r.identity[4] === 'EVO250' && !r.identity[6]);
+    const named = FCT.fabraryMap.apply(row).identity;
+    const text = [fab.HEADER.join(','), [...named, '4', '', '', '0', ''].map((v) => `"${v}"`)
+        .join(',')].join('\n');
+    const collection = FCT.importFabrary.importFabrary(text).collection;
+    const back = fab.exportFabrary(collection);
+    check('Fabrary import reads renamed treatments backwards',
+        named[7] === 'Alternate Art' && collection.rows[0]['Art Treatment'] === row.art &&
+        collection.rows[0].ST === '4' && back.skipped === 0, JSON.stringify(named));
+}
+
 /*
  * Fabrary mapping against a current Fabrary export (issue #17, addendum; only with a current
  * export, see the head of this file): with the shipped mapping every row of the export is
  * written exactly as in that export, except the printings Fabrary does not know; its
- * quantities arrive, and the comparison finds nothing left to map.
+ * quantities arrive, and the comparison finds nothing left to map. Name and pitch are not
+ * compared: the mapping leaves them as the reference data have them, and for a few cards
+ * Fabrary sees them differently (e.g. GEM207 and GEM208 the other way round).
  */
 if (!currentFile) {
     console.log('SKIP Fabrary mapping against a current Fabrary export ' +
@@ -175,28 +195,32 @@ if (!currentFile) {
     const fab = FCT.exportFabrary;
     const fabraryText = fs.readFileSync(currentFile, 'utf8');
     const fabraryRecords = FCT.csv.parse(fabraryText).slice(1);
-    const known = new Set(fabraryRecords.map((r) => r.slice(0, 8).join('|')));
+    const rowId = (r) => [r[0], ...r.slice(3, 8)].join('|');
+    const known = new Set(fabraryRecords.map(rowId));
+    // Card numbers where Fabrary has one row for two variants; nothing can be mapped there.
+    const shared = ['MST158', 'XXX012'];
     const rows = fab.baseRows();
     const result = map.compare(rows, fabraryText);
     const absent = new Set(result.notInFabrary.map((row) => row.identity.slice(4, 7).join('|')));
 
     const collection = FCT.importFabrary.importFabrary(fabraryText).collection;
     const records = FCT.csv.parse(fab.exportFabrary(collection).text).slice(1);
-    const other = records.filter((r) => !known.has(r.slice(0, 8).join('|')) &&
+    const other = records.filter((r) => !known.has(rowId(r)) && !shared.includes(r[4]) &&
         !absent.has(r.slice(4, 7).join('|')));
-    const exported = new Map(records.map((r) => [r.slice(0, 8).join('|'), r[8]]));
+    const exported = new Map(records.map((r) => [rowId(r), r[8]]));
     // Printings the reference data does not know (e.g. sets of other branches) are skipped.
     const numbers = new Set(records.map((r) => r[4]));
     const lost = fabraryRecords.filter((r) => Number(r[8]) > 0 && numbers.has(r[4]) &&
-        exported.get(r.slice(0, 8).join('|')) !== r[8]);
+        exported.get(rowId(r)) !== r[8]);
     const cards = ['ANQ006', 'FAB375', 'LGS427', 'CRU009', 'SUP208', 'PEN165'];
     const reached = cards.every((id) => records.filter((r) => r[4] === id)
-        .every((r) => known.has(r.slice(0, 8).join('|'))));
+        .every((r) => known.has(rowId(r))));
     check("Fabrary mapping meets Fabrary's export", !other.length && !lost.length && reached,
         `${records.length} rows, ${other.length} unlike Fabrary, ${absent.size} not in ` +
             `Fabrary, ${lost.length} quantities lost, ${cards.join(' ')}: ${reached}`);
     check('Fabrary comparison with the shipped mapping',
-        !result.sets.length && !result.variants.length && !result.unclear.length,
+        !result.sets.length && !result.variants.length &&
+            result.unclear.every((u) => shared.includes(u.row.identity[4])),
         `${result.matched} found, ${result.sets.length} sets, ${result.variants.length} ` +
             `variants, ${result.unclear.length} unclear`);
 }
@@ -964,13 +988,41 @@ if (!currentFile) {
         `1HP001: ${rhinar.length} printings in ${sets.size} sets, newest first ${newestFirst}`);
 }
 
-// Branch of the reference data (2.0.4.0): the source URL follows the chosen branch.
+// Branch of the reference data (2.0.4.0): the source URL follows the chosen branch. The default
+// is the branch of the shipped data; who chose an earlier default moves on with it (2.11.0).
 {
     const t = FCT.referenceTransform;
-    const ok = t.sourceBase().endsWith('/flesh-and-blood-cards/develop/csvs/english/') &&
+    const branch = FCT.DATA.info.branch;
+    const ok = t.defaultBranch() === branch &&
+        t.sourceBase().endsWith(`/flesh-and-blood-cards/${branch}/csvs/english/`) &&
         t.sourceBase('usurp-the-shadow-throne')
             .endsWith('/flesh-and-blood-cards/usurp-the-shadow-throne/csvs/english/');
     check('Reference branch URL', ok);
+    const u = FCT.referenceUpdate;
+    check('Reference branch: choice and default', u.branchFor('', '') === branch &&
+        u.branchFor('develop', '') === branch && u.branchFor('old-set', 'old-set') === branch &&
+        u.branchFor('develop', 'old-set') === 'develop' &&
+        u.branchFor('new-set', '') === 'new-set');
+
+    // A default branch that was merged and deleted gives way to develop; other errors and
+    // branches chosen by the user do not.
+    const loaded = [];
+    const answer = (status, merged) => async (url) => {
+        const name = /cards\/([^/]+)\/csvs/.exec(url);
+        if (!name) return { ok: false };
+        loaded.push(name[1]);
+        if (name[1] !== merged) return { ok: false, status, text: async () => '' };
+        throw new Error('reached');
+    };
+    const outcome = async (status, name) => {
+        loaded.length = 0;
+        fetchAnswer = answer(status, 'develop');
+        const message = await u.run(name).then(() => '', (e) => e.message);
+        return `${[...new Set(loaded)].join('>')} ${/reached/.test(message)}`;
+    };
+    const gone = [await outcome(404), await outcome(500), await outcome(404, 'old-set')];
+    check('Reference branch: merged default gives way to develop', branch === 'develop' ||
+        gone.join() === `${branch}>develop true,${branch} false,old-set false`, gone.join());
 }
 
 // New row below another (issue #82): the next card number keeps its digits; only the ticked
@@ -1374,6 +1426,123 @@ if (!currentFile) {
     check('Cardmarket prices: not part of collection.csv',
         FCT.model.COLUMNS.every((c) => !/value|wert|price|preis/i.test(c)) &&
         FCT.util.toNumber('12,48') === 12.48 && isNaN(FCT.util.toNumber('12 €')));
+}
+
+// Sale on Cardmarket (issue #116): the copied page is read by hand or from the userscript, the
+// cards are found in the collection, and nothing is guessed. All sales here are made up.
+{
+    const cs = FCT.cardmarketSale;
+    const item = (...fields) => fields.join('\n') + '\n';
+    const head = ['Sale #1234567890', 'Summary', 'Shipping address', 'Erika Mustermann',
+        'Musterweg 6', '12345 Musterstadt', 'Letter (max. 50g)', '0,95 €', ''].join('\n');
+    const byHand = head + 'Flesh And Blood Singles (9)\n\nName\tInfo.\tPrice\n\n' + [
+        item('1x\tRomping Club (Regular)\t', '#006', '1HP', 'NM', '0,40 €'),
+        item('2x\tUnmovable (Blue) (Rainbow Foil)\t', '#WTR214', 'WTR-U', 'NM', '0,10 €'),
+        item('1x\tUnmovable (Blue) (Rainbow Foil)\t', '#WTR214', 'WTR-U', 'EX', '0,10 €'),
+        item('2x\tHarmonized Kodachi // Bloodrot Pox (Regular)\t', '#048/234', 'OUT', 'NM',
+            '0,10 €'),
+        item('1x\tHead Jab (Red) (Extended Art Cold Foil)\t', '#WTR098', 'WTR-A', 'NM',
+            '9,00 €'),
+        item('2x\tClash of Might (Red)\t', '#137', 'HVY', 'NM', '0,35 €')
+    ].join('\n') + '\nEnglish\nGerman\n';
+    const sale = cs.parse(byHand);
+    const short = (s) => s.items.map((i) => [i.amount, i.id, i.edition, i.pitch, i.label,
+        i.back, i.language].join('|')).join('; ');
+    const expected = '1|1HP006|||Regular||; 3|WTR214|Unlimited|Blue|Rainbow Foil||; ' +
+        '2|OUT048|||Regular|Bloodrot Pox|; 1|WTR098|Alpha|Red|Extended Art Cold Foil||; ' +
+        '2|HVY137||Red|||';
+    check('Cardmarket sale: page copied by hand', sale.number === '1234567890' &&
+        sale.stated === 9 && sale.count === 9 && cs.isComplete(sale) &&
+        short(sale) === expected, short(sale));
+    check('Cardmarket sale: line ends and fields in one line do not matter',
+        short(cs.parse(byHand.replace(/\n/g, '\r\n'))) === expected &&
+        short(cs.parse(byHand.replace(/(#\S+)\n/g, '$1 '))) === expected &&
+        short(cs.parse(byHand.replace(/(\S)\n(?=\S)/g, '$1\t'))) === expected);
+    check('Cardmarket sale: nothing about the buyer is kept',
+        !/Muster|Erika|12345 /.test(JSON.stringify(sale)));
+
+    // Text of the userscript: with languages; a promo without number has to be done by hand.
+    const script = cs.parse(['Sale #1234567890', 'Singles (4)',
+        item('1x\tRomping Club (Regular)', '#006', '1HP', 'NM', 'German', '0,40 €'),
+        item('2x\tRomping Club (Regular)', '#006', '1HP', 'NM', 'Klingon', '0,40 €'),
+        item('1x\tSome Promo (Cold Foil)', 'FAB', 'NM', 'English', '1,00 €')].join('\n\n'));
+    check('Cardmarket sale: text of the userscript',
+        short(script) === '1|1HP006|||Regular||DE; 2|1HP006|||Regular||' &&
+        script.problems.length === 1 && script.problems[0].name === 'Some Promo' &&
+        cs.isComplete(script), short(script));
+    const cut = cs.parse('Flesh And Blood Singles (5)\n' + item('1x Romping Club (Regular)',
+        '#006', '1HP', '0,40 €'));
+    check('Cardmarket sale: missing number and missing cards are noticed',
+        cut.number === '' && cut.items.length === 1 && !cs.isComplete(cut) &&
+        cs.parse('').items.length === 0 && cs.parse('Hello').number === '');
+
+    // Rows of the collection for the cards above.
+    const row = (values) => Object.assign({ Edition: '', Language: 'EN', 'Art Treatment': '',
+        'Backside Name': '', Rarity: 'Common', Pitch: '', ST: '', RF: '', CF: '', GF: '' },
+        values);
+    const club = row({ Id: '1HP006', Name: 'Romping Club', ST: '3' });
+    const clubDe = row({ Id: '1HP006', Name: 'Romping Club', Language: 'DE', ST: '1' });
+    const first = row({ Id: 'WTR214', Name: 'Unmovable', Pitch: 'Blue', Edition: 'Alpha',
+        RF: '4' });
+    const unlimited = row({ Id: 'WTR214', Name: 'Unmovable', Pitch: 'Blue',
+        Edition: 'Unlimited', ST: '5', RF: '2' });
+    const pox = row({ Id: 'OUT048', Name: 'Harmonized Kodachi',
+        'Backside Name': 'Bloodrot Pox', ST: '2' });
+    const frailty = row({ Id: 'OUT048', Name: 'Harmonized Kodachi',
+        'Backside Name': 'Frailty', ST: '2' });
+    const jab = row({ Id: 'WTR098', Name: 'Head Jab', Pitch: 'Red', Edition: 'Alpha',
+        CF: '1' });
+    const jabArt = row({ Id: 'WTR098', Name: 'Head Jab', Pitch: 'Red', Edition: 'Alpha',
+        'Art Treatment': 'Extended Art', CF: '1' });
+    const clash = row({ Id: 'HVY137', Name: 'Clash of Might', Pitch: 'Red', ST: '2' });
+    const rows = [club, first, unlimited, frailty, pox, jab, jabArt, clash];
+    const found = sale.items.map((i) => cs.match(i, rows));
+    check('Cardmarket sale: edition, back side, treatment and foiling find the row',
+        found.slice(0, 4).every((m) => m.status === 'sure' && !m.hint) &&
+        [club, unlimited, pox, jabArt].every((r, i) => found[i].cells[0].row === r) &&
+        found.slice(0, 4).map((m) => m.cells[0].column).join() === 'ST,RF,ST,CF',
+        JSON.stringify(found.map((m) => [m.status, m.reason])));
+    check('Cardmarket sale: an unknown kind is a choice', found[4].status === 'choice' &&
+        found[4].cells.length === 1 && /Ausführung/.test(found[4].reason));
+
+    // Languages: only with the userscript the page says which one was sold.
+    const status = (i, list) => {
+        const m = cs.match(i, list);
+        return m.status + ':' + m.cells.map((c) => c.row.Language + c.column).join();
+    };
+    const [german, unknown] = script.items;
+    const emptyDe = Object.assign({}, clubDe, { ST: '0' });
+    check('Cardmarket sale: languages', status(german, [club, clubDe]) === 'sure:DEST' &&
+        status(unknown, [club, clubDe]) === 'choice:ENST,DEST' &&
+        status(unknown, [club, emptyDe]) === 'sure:ENST' &&
+        status(german, [club]) === 'choice:ENST' &&
+        status(german, [club, emptyDe]) === 'choice:ENST' &&
+        status(german, [emptyDe]) === 'missing:' && status(german, [first]) === 'missing:');
+
+    // Marvel does not say which foiling; a name that differs is only a hint.
+    const marvel = row({ Id: '1HP006', Name: 'Romping Club', Rarity: 'Marvel', CF: '1' });
+    const named = (name, label) => Object.assign({}, unknown, { name: name, label: label });
+    check('Cardmarket sale: Marvel and differing names',
+        cs.match(named('Romping Club', 'Marvel'), [club, marvel]).cells[0].row === marvel &&
+        cs.match(named('Romping Club', 'Marvel'), [club]).status === 'choice' &&
+        cs.match(named('Romping Club', 'Regular'), [club, marvel]).cells[0].row === club &&
+        cs.match(named('Other Card', 'Regular'), [club]).hint === 'Im Bestand: Romping Club' &&
+        !cs.match(Object.assign(named('Burn Up // Shock', 'Regular'), { back: 'Shock' }),
+            [Object.assign({}, club, { Name: 'Burn Up||Shock' })]).hint);
+
+    // Quantities: never below 0, two cards from one cell one after the other.
+    const cell = { row: club, column: 'ST' };
+    check('Cardmarket sale: quantities before and after', JSON.stringify(cs.plan([
+        { amount: 2, cell: cell }, { amount: 2, cell: cell }, { amount: 1, cell: null }])) ===
+        JSON.stringify([{ before: 3, after: 1, taken: 2, missing: 0 },
+            { before: 1, after: 0, taken: 1, missing: 1 }, null]) && club.ST === '3');
+
+    // The change log tells a sale that was taken out already, also after the log file.
+    const log = [{ action: 'Verkauf #1234567890' }, { action: 'Verkauf #12345678901' },
+        { action: 'Geändert' }];
+    check('Cardmarket sale: sales in the change log', cs.earlier('1234567890', log).length === 1 &&
+        cs.earlier('999999', log).length === 0 && cs.isSale('Verkauf #1') &&
+        !cs.isSale('Geändert'));
 }
 
 // Line length of hand-written source files (generated data files are exempt). Only source
