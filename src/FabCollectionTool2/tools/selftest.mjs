@@ -37,7 +37,8 @@ const FCT = loadApp({
     withReference: true,
     extra: ['app/model.js', 'app/changelog.js', 'app/import-ods.js', 'app/import-fabrary.js',
         'app/fabrary-map.js', 'app/export-fabrary.js', 'app/export-cardmarket.js',
-        'reference/cardmarket-map.js', 'app/cardmarket-map.js', 'app/cardmarket-prices.js']
+        'reference/cardmarket-map.js', 'app/cardmarket-map.js', 'app/cardmarket-prices.js',
+        'app/cardmarket-sale.js']
 });
 FCT.importOds.inflateRaw = async (bytes) => new Uint8Array(zlib.inflateRawSync(bytes));
 FCT.reference.install(FCT.DATA, FCT.DATA.info);
@@ -1374,6 +1375,123 @@ if (!currentFile) {
     check('Cardmarket prices: not part of collection.csv',
         FCT.model.COLUMNS.every((c) => !/value|wert|price|preis/i.test(c)) &&
         FCT.util.toNumber('12,48') === 12.48 && isNaN(FCT.util.toNumber('12 €')));
+}
+
+// Sale on Cardmarket (issue #116): the copied page is read by hand or from the userscript, the
+// cards are found in the collection, and nothing is guessed. All sales here are made up.
+{
+    const cs = FCT.cardmarketSale;
+    const item = (...fields) => fields.join('\n') + '\n';
+    const head = ['Sale #1234567890', 'Summary', 'Shipping address', 'Erika Mustermann',
+        'Musterweg 6', '12345 Musterstadt', 'Letter (max. 50g)', '0,95 €', ''].join('\n');
+    const byHand = head + 'Flesh And Blood Singles (9)\n\nName\tInfo.\tPrice\n\n' + [
+        item('1x\tRomping Club (Regular)\t', '#006', '1HP', 'NM', '0,40 €'),
+        item('2x\tUnmovable (Blue) (Rainbow Foil)\t', '#WTR214', 'WTR-U', 'NM', '0,10 €'),
+        item('1x\tUnmovable (Blue) (Rainbow Foil)\t', '#WTR214', 'WTR-U', 'EX', '0,10 €'),
+        item('2x\tHarmonized Kodachi // Bloodrot Pox (Regular)\t', '#048/234', 'OUT', 'NM',
+            '0,10 €'),
+        item('1x\tHead Jab (Red) (Extended Art Cold Foil)\t', '#WTR098', 'WTR-A', 'NM',
+            '9,00 €'),
+        item('2x\tClash of Might (Red)\t', '#137', 'HVY', 'NM', '0,35 €')
+    ].join('\n') + '\nEnglish\nGerman\n';
+    const sale = cs.parse(byHand);
+    const short = (s) => s.items.map((i) => [i.amount, i.id, i.edition, i.pitch, i.label,
+        i.back, i.language].join('|')).join('; ');
+    const expected = '1|1HP006|||Regular||; 3|WTR214|Unlimited|Blue|Rainbow Foil||; ' +
+        '2|OUT048|||Regular|Bloodrot Pox|; 1|WTR098|Alpha|Red|Extended Art Cold Foil||; ' +
+        '2|HVY137||Red|||';
+    check('Cardmarket sale: page copied by hand', sale.number === '1234567890' &&
+        sale.stated === 9 && sale.count === 9 && cs.isComplete(sale) &&
+        short(sale) === expected, short(sale));
+    check('Cardmarket sale: line ends and fields in one line do not matter',
+        short(cs.parse(byHand.replace(/\n/g, '\r\n'))) === expected &&
+        short(cs.parse(byHand.replace(/(#\S+)\n/g, '$1 '))) === expected &&
+        short(cs.parse(byHand.replace(/(\S)\n(?=\S)/g, '$1\t'))) === expected);
+    check('Cardmarket sale: nothing about the buyer is kept',
+        !/Muster|Erika|12345 /.test(JSON.stringify(sale)));
+
+    // Text of the userscript: with languages; a promo without number has to be done by hand.
+    const script = cs.parse(['Sale #1234567890', 'Singles (4)',
+        item('1x\tRomping Club (Regular)', '#006', '1HP', 'NM', 'German', '0,40 €'),
+        item('2x\tRomping Club (Regular)', '#006', '1HP', 'NM', 'Klingon', '0,40 €'),
+        item('1x\tSome Promo (Cold Foil)', 'FAB', 'NM', 'English', '1,00 €')].join('\n\n'));
+    check('Cardmarket sale: text of the userscript',
+        short(script) === '1|1HP006|||Regular||DE; 2|1HP006|||Regular||' &&
+        script.problems.length === 1 && script.problems[0].name === 'Some Promo' &&
+        cs.isComplete(script), short(script));
+    const cut = cs.parse('Flesh And Blood Singles (5)\n' + item('1x Romping Club (Regular)',
+        '#006', '1HP', '0,40 €'));
+    check('Cardmarket sale: missing number and missing cards are noticed',
+        cut.number === '' && cut.items.length === 1 && !cs.isComplete(cut) &&
+        cs.parse('').items.length === 0 && cs.parse('Hello').number === '');
+
+    // Rows of the collection for the cards above.
+    const row = (values) => Object.assign({ Edition: '', Language: 'EN', 'Art Treatment': '',
+        'Backside Name': '', Rarity: 'Common', Pitch: '', ST: '', RF: '', CF: '', GF: '' },
+        values);
+    const club = row({ Id: '1HP006', Name: 'Romping Club', ST: '3' });
+    const clubDe = row({ Id: '1HP006', Name: 'Romping Club', Language: 'DE', ST: '1' });
+    const first = row({ Id: 'WTR214', Name: 'Unmovable', Pitch: 'Blue', Edition: 'Alpha',
+        RF: '4' });
+    const unlimited = row({ Id: 'WTR214', Name: 'Unmovable', Pitch: 'Blue',
+        Edition: 'Unlimited', ST: '5', RF: '2' });
+    const pox = row({ Id: 'OUT048', Name: 'Harmonized Kodachi',
+        'Backside Name': 'Bloodrot Pox', ST: '2' });
+    const frailty = row({ Id: 'OUT048', Name: 'Harmonized Kodachi',
+        'Backside Name': 'Frailty', ST: '2' });
+    const jab = row({ Id: 'WTR098', Name: 'Head Jab', Pitch: 'Red', Edition: 'Alpha',
+        CF: '1' });
+    const jabArt = row({ Id: 'WTR098', Name: 'Head Jab', Pitch: 'Red', Edition: 'Alpha',
+        'Art Treatment': 'Extended Art', CF: '1' });
+    const clash = row({ Id: 'HVY137', Name: 'Clash of Might', Pitch: 'Red', ST: '2' });
+    const rows = [club, first, unlimited, frailty, pox, jab, jabArt, clash];
+    const found = sale.items.map((i) => cs.match(i, rows));
+    check('Cardmarket sale: edition, back side, treatment and foiling find the row',
+        found.slice(0, 4).every((m) => m.status === 'sure' && !m.hint) &&
+        [club, unlimited, pox, jabArt].every((r, i) => found[i].cells[0].row === r) &&
+        found.slice(0, 4).map((m) => m.cells[0].column).join() === 'ST,RF,ST,CF',
+        JSON.stringify(found.map((m) => [m.status, m.reason])));
+    check('Cardmarket sale: an unknown kind is a choice', found[4].status === 'choice' &&
+        found[4].cells.length === 1 && /Ausführung/.test(found[4].reason));
+
+    // Languages: only with the userscript the page says which one was sold.
+    const status = (i, list) => {
+        const m = cs.match(i, list);
+        return m.status + ':' + m.cells.map((c) => c.row.Language + c.column).join();
+    };
+    const [german, unknown] = script.items;
+    const emptyDe = Object.assign({}, clubDe, { ST: '0' });
+    check('Cardmarket sale: languages', status(german, [club, clubDe]) === 'sure:DEST' &&
+        status(unknown, [club, clubDe]) === 'choice:ENST,DEST' &&
+        status(unknown, [club, emptyDe]) === 'sure:ENST' &&
+        status(german, [club]) === 'choice:ENST' &&
+        status(german, [club, emptyDe]) === 'choice:ENST' &&
+        status(german, [emptyDe]) === 'missing:' && status(german, [first]) === 'missing:');
+
+    // Marvel does not say which foiling; a name that differs is only a hint.
+    const marvel = row({ Id: '1HP006', Name: 'Romping Club', Rarity: 'Marvel', CF: '1' });
+    const named = (name, label) => Object.assign({}, unknown, { name: name, label: label });
+    check('Cardmarket sale: Marvel and differing names',
+        cs.match(named('Romping Club', 'Marvel'), [club, marvel]).cells[0].row === marvel &&
+        cs.match(named('Romping Club', 'Marvel'), [club]).status === 'choice' &&
+        cs.match(named('Romping Club', 'Regular'), [club, marvel]).cells[0].row === club &&
+        cs.match(named('Other Card', 'Regular'), [club]).hint === 'Im Bestand: Romping Club' &&
+        !cs.match(Object.assign(named('Burn Up // Shock', 'Regular'), { back: 'Shock' }),
+            [Object.assign({}, club, { Name: 'Burn Up||Shock' })]).hint);
+
+    // Quantities: never below 0, two cards from one cell one after the other.
+    const cell = { row: club, column: 'ST' };
+    check('Cardmarket sale: quantities before and after', JSON.stringify(cs.plan([
+        { amount: 2, cell: cell }, { amount: 2, cell: cell }, { amount: 1, cell: null }])) ===
+        JSON.stringify([{ before: 3, after: 1, taken: 2, missing: 0 },
+            { before: 1, after: 0, taken: 1, missing: 1 }, null]) && club.ST === '3');
+
+    // The change log tells a sale that was taken out already, also after the log file.
+    const log = [{ action: 'Verkauf #1234567890' }, { action: 'Verkauf #12345678901' },
+        { action: 'Geändert' }];
+    check('Cardmarket sale: sales in the change log', cs.earlier('1234567890', log).length === 1 &&
+        cs.earlier('999999', log).length === 0 && cs.isSale('Verkauf #1') &&
+        !cs.isSale('Geändert'));
 }
 
 // Line length of hand-written source files (generated data files are exempt). Only source

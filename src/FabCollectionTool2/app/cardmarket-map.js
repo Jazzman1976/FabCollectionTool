@@ -528,6 +528,7 @@ FCT.cardmarketMap = (function () {
         isSure: isSure,
         priceOf: priceOf,
         parseName: parseName,
+        nameKeys: nameKeys,
         build: build,
         mergeReference: mergeReference,
         normalize: normalize,
